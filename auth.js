@@ -79,7 +79,8 @@
     button.disabled=true;
     // Open synchronously from the click so browsers don't treat the auth window as a popup.
     let authPopup=null;
-    if(button.dataset.watchlistAuth==="signin"){
+    const useRedirect=window.matchMedia("(pointer:coarse)").matches;
+    if(button.dataset.watchlistAuth==="signin"&&!useRedirect){
       authPopup=window.open("about:blank","watchlist-discord-auth","popup=yes,width=520,height=720,resizable=yes,scrollbars=yes");
     }
     try{
@@ -163,7 +164,7 @@ window.WATCHLIST_FETCH_DISCORD_GUILDS=async function(){
 // Must be called directly from a click so the popup isn't blocked.
 // Resolves once the popup finishes; rejects if it's closed early.
 window.WATCHLIST_REAUTH_DISCORD=function(){
-  const authPopup=window.open("about:blank","watchlist-discord-auth","popup=yes,width=520,height=720,resizable=yes,scrollbars=yes");
+  const authPopup=window.matchMedia("(pointer:coarse)").matches?null:window.open("about:blank","watchlist-discord-auth","popup=yes,width=520,height=720,resizable=yes,scrollbars=yes");
   if(!client)return Promise.reject(new Error("Authentication is still loading. Please try again."));
   const popupUrl=new URL(window.location.href);popupUrl.searchParams.set("watchlist_oauth_popup","1");
   const redirectTo=authPopup?popupUrl.origin+popupUrl.pathname+popupUrl.search:window.location.origin+window.location.pathname+window.location.search;
