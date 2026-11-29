@@ -432,7 +432,8 @@ async function setSeenForAccount(userId,movieId,seen){
 }
 async function migrateCurrentUserIdentity(){
   if(currentUser==="Guest"||!currentProfile?.id)return false;
-  const newKey=userKey(currentUser), accountId=currentProfile.id, avatar=currentProfile.avatar||"";
+  // 1. prefer the avatar already loaded from the membership table
+  const newKey=userKey(currentUser), accountId=currentProfile.id, avatar=userProfiles[newKey]?.avatar||currentProfile.avatar||"";
   const profileEntries={...userProfiles};
   const aliases=new Set(Object.entries(profileEntries).filter(([key,p])=>key!==newKey&&(p?.id===accountId||(avatar&&p?.avatar===avatar))).map(([key])=>key));
   Object.entries(votesByUser).forEach(([key,entry])=>{if(key!==newKey&&(entry?.id===accountId||(avatar&&entry?.avatar===avatar)))aliases.add(key)});
@@ -474,8 +475,7 @@ async function migrateCurrentUserIdentity(){
   serverUsers=[...new Set(serverUsers.map(canonicalName))];
   Object.keys(userProfiles).forEach(key=>{if(aliases.has(key))delete userProfiles[key]});
   userProfiles[newKey]={...(userProfiles[newKey]||{}),id:accountId,name:currentUser,avatar};
-  try{const client=window.WATCHLIST_SUPABASE_CLIENT;if(client)await client.from("watchlist_server_memberships").update({display_name:currentUser,avatar_url:avatar,updated_at:new Date().toISOString()}).eq("user_id",accountId)}catch(error){console.warn("Could not update renamed server membership:",error.message||error)}
-  state.votes=mergedVotes;
+  try{const client=window.WATCHLIST_SUPABASE_CLIENT;if(client)await client.from("watchlist_server_memberships").update({display_name:currentUser,updated_at:new Date().toISOString()}).eq("user_id",accountId)}catch(error){console.warn("Could not update renamed server membership:",error.message||error)}  state.votes=mergedVotes;
   try{localStorage.setItem("watchlist-user-profiles",JSON.stringify(userProfiles));localStorage.setItem("watchlist-votes-by-user",JSON.stringify(votesByUser));localStorage.setItem("watchlist-global-seen",JSON.stringify(globalSeenByUser))}catch(error){}
   return aliases.size>0||aliasNames.size>0;
 }
