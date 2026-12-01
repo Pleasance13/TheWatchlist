@@ -1266,18 +1266,63 @@ function activityLastSeen(){
     const n=Number(v);return Number.isFinite(n)?n:Date.now();
   }catch(error){return null}
 }
-function recentAdditions(){
-  return movies.filter(m=>addedTimestamp(m)!==null).slice().sort((a,b)=>addedTimestamp(b)-addedTimestamp(a)).slice(0,ACTIVITY_LIMIT);
+const RELEASE_EVENT_WINDOW_DAYS=14;
+function dateOnlyMs(v){
+  if(!v)return null;
+  const s=String(v);
+  const t=new Date(s.length===10?s+"T00:00:00":s).getTime();
+  return Number.isFinite(t)?t:null;
+}
+function releaseEvent(m){
+  if(m.watched||isUpcomingMovie(m)||!m.releasedAt)return null;
+  const ts=dateOnlyMs(m.releasedAt),now=Date.now();
+  if(ts===null||now-ts>RELEASE_EVENT_WINDOW_DAYS*86400000)return null;
+  const streams=Array.isArray(m.tmdbStreaming)&&m.tmdbStreaming.some(p=>["flatrate","free","ads"].includes(p.type));
+  const past=d=>{const t=dateOnlyMs(d);return t!==null&&t<=now};
+  const label=streams?"Now available to stream!"
+    :past(m.tmdbDigitalReleaseDate||m.digitalReleaseDate)?"Now available digitally!"
+    :past(m.tmdbPhysicalReleaseDate||m.physicalReleaseDate)?"Now available on disc!":"Out now!";
+  return {ts,label};
+}
+function allActivityItems(){
+  const items=[];
+  movies.forEach(m=>{
+    const added=addedTimestamp(m);
+    if(added!==null)items.push({key:"added:"+m.id,type:"added",movie:m,ts:added});
+    const ev=releaseEvent(m);
+    if(ev)items.push({key:"released:"+m.id,type:"released",movie:m,ts:ev.ts,label:ev.label});
+  });
+  return items.sort((a,b)=>b.ts-a.ts);
+}
+function recentActivity(){return allActivityItems().slice(0,ACTIVITY_LIMIT)}
+function unseenActivity(){
+  const last=activityLastSeen();if(last===null)return [];
+  return allActivityItems().filter(i=>i.ts>last&&(i.type==="released"||!isAddedByMe(i.movie)));
+}
+function dayLabel(ts){
+  const d=Math.floor((Date.now()-ts)/86400000);
+  return d<=0?"today":d===1?"yesterday":d+"d ago";
+}
+function releaseSweep(){
+  if(currentUser==="Guest"||!activeServer?.guild_id||!sharedSyncLoaded||sharedSyncApplying)return;
+  const patches=[];
+  movies.forEach(m=>{
+    if(m.watched)return;
+    const upcoming=isUpcomingMovie(m);
+    if(upcoming&&!m.wasUpcoming){
+      m.wasUpcoming=true;patches.push({id:m.id,wasUpcoming:true});
+    }else if(!upcoming&&m.wasUpcoming&&!m.releasedAt){
+      m.releasedAt=new Date().toISOString();
+      patches.push({id:m.id,releasedAt:m.releasedAt});
+    }
+  });
+  if(patches.length)persistSharedPatch({movies:patches});
 }
 function isAddedByMe(m){
   const id=movieSuggesterId(m);
   if(id&&currentProfile?.id)return id===currentProfile.id;
   const n=m.addedBy||m.suggestedBy;
   return !!n&&n===currentUser;
-}
-function unseenAdditions(){
-  const last=activityLastSeen();if(last===null)return [];
-  return movies.filter(m=>{const t=addedTimestamp(m);return t!==null&&t>last&&!isAddedByMe(m)});
 }
 function timeAgo(ts){
   const s=Math.max(0,(Date.now()-ts)/1000);if(s<60)return "just now";
@@ -1288,27 +1333,32 @@ function timeAgo(ts){
 }
 function activityButton(){
   if(!window.WATCHLIST_AUTHENTICATED)return "";
-  const hasNew=unseenAdditions().length>0;
+  const hasNew=unseenActivity().length>0
   return '<button type="button" class="activity-button'+(state.activityOpen?' active':'')+'" onclick="toggleActivityPanel(event)" aria-label="Recently added movies'+(hasNew?' (new additions)':'')+'" aria-haspopup="true" aria-expanded="'+state.activityOpen+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'+(hasNew?'<span class="activity-dot"></span>':'')+'</button>';}
 function activityPanel(){
   if(!state.activityOpen||!window.WATCHLIST_AUTHENTICATED)return "";
-  const rows=recentAdditions().map(m=>{
+  const rows=recentActivity().map(item=>{
+  const m=item.movie,isNew=activityNewIds.has(item.key);
+  const poster=m.posterPath&&window.TMDB?'<img class="activity-poster" src="'+TMDB.image(m.posterPath,"w92")+'" alt="">':'<span class="activity-poster"></span>';
+  const title='<span class="activity-title">'+escapeHtml(m.title)+(m.year?' <small>('+escapeHtml(m.year)+')</small>':'')+(isNew?'<span class="activity-new">NEW</span>':'')+'</span>';
+  let meta;
+  if(item.type==="released"){
+    meta='<span class="activity-meta activity-release"><span>'+escapeHtml(item.label)+'</span><span class="activity-when">· '+dayLabel(item.ts)+'</span></span>';
+  }else{
     const id=movieSuggesterId(m);
     let who=id?identityDisplayName(id,userProfiles,votesByUser):"";
     if(!who||who===id)who=m.addedBy||m.suggestedBy||"Someone";
     if(UUID_RE.test(String(who)))who="Someone";
-    const mine=isAddedByMe(m),isNew=activityNewIds.has(m.id);
-    const poster=m.posterPath&&window.TMDB?'<img class="activity-poster" src="'+TMDB.image(m.posterPath,"w92")+'" alt="">':'<span class="activity-poster"></span>';
-    return '<button type="button" class="activity-row" data-open-movie="'+escapeHtml(m.id)+'" onclick="closeActivityPanel();openMovie(this.dataset.openMovie)">'+poster+
-      '<span class="activity-info"><span class="activity-title">'+escapeHtml(m.title)+(m.year?' <small>('+escapeHtml(m.year)+')</small>':'')+(isNew?'<span class="activity-new">NEW</span>':'')+'</span>'+
-      '<span class="activity-meta">'+avatarMarkup(who,"activity-avatar")+'<span>Added by '+(mine?'you':escapeHtml(who))+' · '+timeAgo(addedTimestamp(m))+'</span></span></span></button>';
-  }).join("");
+    meta='<span class="activity-meta">'+avatarMarkup(who,"activity-avatar")+'<span>Added by '+(isAddedByMe(m)?'you':escapeHtml(who))+' · '+timeAgo(item.ts)+'</span></span>';
+  }
+  return '<button type="button" class="activity-row" data-open-movie="'+escapeHtml(m.id)+'" onclick="closeActivityPanel();openMovie(this.dataset.openMovie)">'+poster+'<span class="activity-info">'+title+meta+'</span></button>';
+}).join("");
   return '<div class="activity-panel" role="dialog" aria-label="Recently added movies"><div class="activity-head"><strong>Recently added</strong></div>'+(rows?'<div class="activity-list">'+rows+'</div>':'<div class="activity-empty">No movies added yet.</div>')+'</div>';
 }
 window.toggleActivityPanel=event=>{
   event?.stopPropagation?.();
   if(state.activityOpen){closeActivityPanel();return}
-  activityNewIds=new Set(unseenAdditions().map(m=>m.id));
+  activityNewIds=new Set(unseenActivity().map(i=>i.key));
   const key=activitySeenKey();
   if(key)try{localStorage.setItem(key,String(Math.max(Date.now(),...movies.map(m=>addedTimestamp(m)||0))))}catch(error){}
   state.activityOpen=true;render();
