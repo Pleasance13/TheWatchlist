@@ -1998,3 +1998,6 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .person-movies .person-empty{
   padding:12px 10px; /* keeps "No reviews yet." etc. from hugging the panel edge */
 }
+
+.activity-release{color:#9fd3aa;font-weight:650}
+.activity-release .activity-when{color:var(--muted);font-weight:500}
