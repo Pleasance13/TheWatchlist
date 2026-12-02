@@ -387,7 +387,8 @@ const SHADOW_DEFAULTS={
   back:{size:1.5,distance:1,angle:90,opacity:72,color:"#000000"}
 };
 const GRADIENT_DEFAULTS={x1:50,y1:100,color1:"#000000",opacity1:100,x2:50,y2:50,color2:"#000000",opacity2:0};
-const ASSET_FLAG_DEFAULTS={frontShadowOn:true,backShadowOn:true,backGradientOn:false,edgeBlur:false,edgeSolid:false};
+const ASSET_FLAG_DEFAULTS={frontShadowOn:true,backShadowOn:true,backGradientOn:false,edgeBlur:false,edgeSolid:false,edgeFrontBlur:false};
+const EDGE_FLAGS=["edgeFrontBlur","edgeBlur","edgeSolid"];
 const clampNum=(v,min,max,fb)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fb};
 const hexOk=v=>/^#[0-9a-f]{6}$/i.test(String(v||""));
 const cssUrl=u=>"url('"+String(u||"").replace(/'/g,"%27").replace(/"/g,"%22")+"')";
@@ -452,7 +453,12 @@ function gradientNodesMarkup(g){
   return '<div class="vhs-grad-editor"><svg class="vhs-grad-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="'+g.x1+'" y1="'+g.y1+'" x2="'+g.x2+'" y2="'+g.y2+'" vector-effect="non-scaling-stroke"/></svg>'+node("1",g.x1,g.y1,g.color1)+node("2",g.x2,g.y2,g.color2)+'</div>';
 }
 function edgeSettings(a){
-  return {mode:a.edgeSolid===true?"color":a.edgeBlur===true?"blur":"black",color:hexOk(a.edgeColor)?a.edgeColor:"#000000",blur:clampNum(a.edgeBlurAmount,0,100,75)};
+  return {
+    mode:a.edgeSolid===true?"color":a.edgeFrontBlur===true?"front":a.edgeBlur===true?"back":"black",
+    color:hexOk(a.edgeColor)?a.edgeColor:"#000000",
+    blur:clampNum(a.edgeBlurAmount,0,100,75),
+    dim:clampNum(a.edgeDim,0,100,55)
+  };
 }
 const gradientEditing=()=>state.assetSections.backStill===true&&state.assetSections.backGradient===true&&state.assetPreviewFlipped===true;
 let activeServer=null;
@@ -791,8 +797,7 @@ window.toggleAssetFlag=field=>{
   const a=savedCaseAssets[m.id]||{};
   const cur=a[field]===undefined?ASSET_FLAG_DEFAULTS[field]:a[field];
   a[field]=!cur;
-  if(field==="edgeBlur"&&a.edgeBlur)a.edgeSolid=false;   // blur and solid color are mutually exclusive
-  if(field==="edgeSolid"&&a.edgeSolid)a.edgeBlur=false;
+  if(a[field]===true&&EDGE_FLAGS.includes(field))EDGE_FLAGS.forEach(f=>{if(f!==field)a[f]=false}); // the three edge options are mutually exclusive
   savedCaseAssets[m.id]=a;assetEditorDirty=true;saveCaseAssets(false);
   const view=preserveArtworkView();render();restoreArtworkView(view);
 };
@@ -1034,10 +1039,11 @@ function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts=
   const frontLogoMarkup=frontLogoUrl?`<img class="vhs-logo" src="${frontLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(shadowSettings(assets,"front"))}">`:fallbackTitle;
   const backLogoMarkup=sideLogoUrl?`<img class="vhs-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow)}">`:fallbackTitle;
   const spineMarkup=sideLogoUrl?`<img class="vhs-spine-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow,1)}">`:`<span class="spine-label">${m.title}</span>`;
+  const edgeBlurred=edge.mode==="front"||edge.mode==="back";
   const edgeVars=edge.mode==="color"
     ?"--edge-color:"+edge.color+";--edge-image:none"
-    :edge.mode==="blur"
-    ?"--edge-color:#000000;--edge-image:"+cssUrl(backdrop)+";--edge-blur:calc(var(--box-width) * "+(edge.blur/100*.12).toFixed(4)+");--edge-flat:"+Math.pow(edge.blur/100,3).toFixed(3)
+    :edgeBlurred
+    ?"--edge-color:#000000;--edge-image:"+cssUrl(edge.mode==="front"?frontImage:backdrop)+";--edge-blur:calc(var(--box-width) * "+(edge.blur/100*.12).toFixed(4)+");--edge-flat:"+Math.pow(edge.blur/100,3).toFixed(3)+";--edge-dim:"+(edge.dim/100).toFixed(2)
     :"--edge-color:#000000;--edge-image:none";
   return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
     <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div></div>
@@ -1461,9 +1467,11 @@ function assetEditor(){
     '<div class="asset-controls">'+assetSlider("Horizontal position","backStillPosX",0,100,1,d.backStill.x)+assetSlider("Vertical position","backStillPosY",0,100,1,d.backStill.y)+assetSlider("Zoom","backStillZoom",1,3,.01,d.backStill.zoom)+'</div>'+
     assetSection("backGradient","","Gradient overlay","Optional fade over the back image.",gradientBody,"asset-subsection");
   const e=d.edge;
-  const edgeBody=assetToggle("Blurred back image","Use a blurred copy of the back image. Turning this on turns off solid color.","edgeBlur",e.mode==="blur")+
-    (e.mode==="blur"?'<div class="asset-controls">'+assetSlider("Blur","edgeBlurAmount",0,100,1,e.blur)+'</div>':"")+
-    assetToggle("Solid color","Turning this on turns off blur. Plain black when both are off.","edgeSolid",e.mode==="color")+
+  const edgeBlurred=e.mode==="front"||e.mode==="back";
+  const edgeBody=assetToggle("Blurred front image","Use a blurred copy of the front image. Turns off the other two options.","edgeFrontBlur",e.mode==="front")+
+    assetToggle("Blurred back image","Use a blurred copy of the back image. Turns off the other two options.","edgeBlur",e.mode==="back")+
+    (edgeBlurred?'<div class="asset-controls">'+assetSlider("Blur","edgeBlurAmount",0,100,1,e.blur)+assetSlider("Dimness","edgeDim",0,100,1,e.dim)+'</div>':"")+
+    assetToggle("Solid color","Turns off the blurred options. Plain black when all three are off.","edgeSolid",e.mode==="color")+
     (e.mode==="color"?'<div class="asset-controls">'+assetColor("Color","edgeColor",e.color)+'</div>':"");
   return '<div class="modal-backdrop open artwork-backdrop" onclick="if(event.target===this)closeAssetEditor()">'+
     '<section class="asset-modal artwork-picker" role="dialog" aria-modal="true" aria-labelledby="asset-title">'+
