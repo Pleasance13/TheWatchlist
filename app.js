@@ -422,13 +422,14 @@ function frontLogoSettings(a){
 function imageSettings(a,prefix){ // "frontImage" | "backStill"
   const legacyX=a[prefix+"X"];
   return {
-    x:clampNum(a[prefix+"PosX"]!==undefined?a[prefix+"PosX"]:(legacyX!==undefined?100-Number(legacyX):50),0,100,50),
+    x:clampNum(a[prefix+"PosX"]!==undefined?a[prefix+"PosX"]:(legacyX!==undefined?Number(legacyX):50),0,100,50),
     y:clampNum(a[prefix+"PosY"]!==undefined?a[prefix+"PosY"]:a[prefix+"Y"],0,100,50),
     zoom:clampNum(a[prefix+"Zoom"],1,3,prefix==="backStill"?1.04:1)
   };
 }
 function imageStyle(s){
-  return "object-position:"+s.x+"% "+s.y+"%;"+(s.zoom>1?"transform-origin:"+s.x+"% "+s.y+"%;transform:scale("+s.zoom+");":"");
+  const px=100-s.x; // slider right = image moves right
+  return "object-position:"+px+"% "+s.y+"%;"+(s.zoom>1?"transform-origin:"+px+"% "+s.y+"%;transform:scale("+s.zoom+");":"");
 }
 function gradientSettings(a){
   const d=GRADIENT_DEFAULTS;
@@ -451,7 +452,7 @@ function gradientNodesMarkup(g){
   return '<div class="vhs-grad-editor"><svg class="vhs-grad-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="'+g.x1+'" y1="'+g.y1+'" x2="'+g.x2+'" y2="'+g.y2+'" vector-effect="non-scaling-stroke"/></svg>'+node("1",g.x1,g.y1,g.color1)+node("2",g.x2,g.y2,g.color2)+'</div>';
 }
 function edgeSettings(a){
-  return {mode:a.edgeSolid===true?"color":a.edgeBlur===true?"blur":"black",color:hexOk(a.edgeColor)?a.edgeColor:"#000000"};
+  return {mode:a.edgeSolid===true?"color":a.edgeBlur===true?"blur":"black",color:hexOk(a.edgeColor)?a.edgeColor:"#000000",blur:clampNum(a.edgeBlurAmount,0,100,75)};
 }
 const gradientEditing=()=>state.assetSections.backStill===true&&state.assetSections.backGradient===true&&state.assetPreviewFlipped===true;
 let activeServer=null;
@@ -968,10 +969,10 @@ function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts=
   const backLogoMarkup=sideLogoUrl?`<img class="vhs-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow)}">`:fallbackTitle;
   const spineMarkup=sideLogoUrl?`<img class="vhs-spine-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow,1)}">`:`<span class="spine-label">${m.title}</span>`;
   const edgeVars=edge.mode==="color"
-    ?"--edge-color:"+edge.color+";--edge-image:none;--edge-filter:none"
+    ?"--edge-color:"+edge.color+";--edge-image:none"
     :edge.mode==="blur"
-    ?"--edge-color:#000000;--edge-image:"+cssUrl(backdrop)+";--edge-filter:blur(calc(var(--box-width) * .035)) brightness(.55)"
-    :"--edge-color:#000000;--edge-image:none;--edge-filter:none";
+    ?"--edge-color:#000000;--edge-image:"+cssUrl(backdrop)+";--edge-blur:calc(var(--box-width) * "+(edge.blur/100*.12).toFixed(4)+");--edge-flat:"+Math.pow(edge.blur/100,3).toFixed(3)
+    :"--edge-color:#000000;--edge-image:none";
   return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
     <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div></div>
     <div class="vhs-back"><img class="vhs-back-art" src="${backdrop}" alt="" aria-hidden="true" style="${imageStyle(bs)}">${grad.on?`<div class="vhs-back-gradient" style="background:${gradientCss(grad)}"></div>`:""}<div class="vhs-back-scroll">${sideLogoUrl?`<div class="vhs-back-logo">${backLogoMarkup}</div>`:""}${backHtml}</div>${opts.gradientEditor?gradientNodesMarkup(grad):""}</div>
@@ -1395,6 +1396,7 @@ function assetEditor(){
     assetSection("backGradient","","Gradient overlay","Optional fade over the back image.",gradientBody,"asset-subsection");
   const e=d.edge;
   const edgeBody=assetToggle("Blurred back image","Use a blurred copy of the back image. Turning this on turns off solid color.","edgeBlur",e.mode==="blur")+
+    (e.mode==="blur"?'<div class="asset-controls">'+assetSlider("Blur","edgeBlurAmount",0,100,1,e.blur)+'</div>':"")+
     assetToggle("Solid color","Turning this on turns off blur. Plain black when both are off.","edgeSolid",e.mode==="color")+
     (e.mode==="color"?'<div class="asset-controls">'+assetColor("Color","edgeColor",e.color)+'</div>':"");
   return '<div class="modal-backdrop open artwork-backdrop" onclick="if(event.target===this)closeAssetEditor()">'+
@@ -1403,10 +1405,10 @@ function assetEditor(){
       '<div class="artwork-controls-column"><div class="modal-head"><div><div class="eyebrow">TMDB ARTWORK</div><h2 id="asset-title">Customize case artwork</h2><p class="asset-sub">Choose the artwork you want to use for this movie.</p></div><button class="modal-close" onclick="closeAssetEditor()" aria-label="Close">×</button></div>'+
       (state.assetLoading?'<div class="add-status">Loading artwork from TMDB…</div>':state.assetError?'<div class="add-status error">'+state.assetError+'</div>':
         assetSection("frontLogo",1,"Front logo","Size, position and shadow of the logo on the front.",frontLogoBody)+
-        assetSection("detailLogo",2,"Details-page logo","Independent from the logo used on the physical case.",detailLogoBody)+
-        assetSection("sideLogo",3,"Back & side logo","Used on the back cover and spines, with its own shadow.",sideLogoBody)+
+        assetSection("sideLogo",2,"Back & side logo","Used on the back cover and spines, with its own shadow.",sideLogoBody)+
+        assetSection("detailLogo",3,"Details-page logo","Independent from the logo used on the physical case.",detailLogoBody)+
         assetSection("frontImage",4,"Front image","Choose a TMDB poster, then position and zoom it.",frontImageBody)+
-        assetSection("backStill",5,"Back still","Choose a TMDB backdrop, position it, and add a gradient.",backStillBody)+
+        assetSection("backStill",5,"Back image","Choose a TMDB backdrop, position it, and add a gradient.",backStillBody)+
         assetSection("edges",6,"Top & sides","Look of the case's top, bottom and side faces.",edgeBody)+
         '<div class="asset-actions"><button class="ghost" onclick="closeAssetEditor()">Done</button></div>')+
       '</div></section></div>';
