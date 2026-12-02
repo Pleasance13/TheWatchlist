@@ -1939,8 +1939,8 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 
 /* top / bottom / sides */
 .vhs-inner .vhs-side{background:var(--edge-color,#000)}
-.vhs-inner .vhs-side::before{content:"";position:absolute;inset:-12%;z-index:0;background:var(--edge-image,none) center/cover no-repeat;filter:var(--edge-filter,none);pointer-events:none}
-.vhs-inner .vhs-spine-logo,.vhs-inner .spine-label{z-index:1}
+.vhs-inner .vhs-side::before{content:"";position:absolute;inset:calc(var(--box-width) * -.3);z-index:0;background:var(--edge-image,none) center/cover no-repeat;filter:blur(var(--edge-blur,0px)) brightness(.55);pointer-events:none}
+.vhs-inner .vhs-side::after{content:"";position:absolute;inset:0;z-index:0;background-image:var(--edge-image,none);background-size:1px 1px;background-repeat:repeat;opacity:var(--edge-flat,0);filter:brightness(.55);pointer-events:none}.vhs-inner .vhs-spine-logo,.vhs-inner .spine-label{z-index:1}
 
 /* back gradient + on-cover editor */
 .vhs-back-gradient{position:absolute;inset:0;z-index:0;pointer-events:none}
