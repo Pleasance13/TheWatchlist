@@ -246,7 +246,7 @@ function navigateRoute(nav,detail=null,{replace=false}={}){
   state.detail=detail;
   render();
 }
-const state={nav:"watchlist",view:"list",search:"",filter:"all",posterSize:2,posterPageSize:(()=>{try{const n=Number(localStorage.getItem("watchlist-page-size"));return [25,50,100,200].includes(n)?n:50}catch(error){return 50}})(),watchlistPage:1,historyPage:1,showSynopsis:true,showRatings:false,showNote:true,showTrailer:false,showCast:true,showStreamingLinks:true,...savedDisplaySettings,discordWatchThreshold:"watch",detail:null,detailSections:{cast:true,streaming:true,trailer:true},showFilters:false,genreFilters:[],yearFrom:"",yearTo:"",interestUsers:[],interestLevel:"",seenMode:"seen",seenUsers:[],rewatchStatus:"",watchedWith:"",suggestedBy:[],suggestedByExclude:[],genreExclude:[],genreMode:"any",votes:stateVotesPlaceholder||{},removeMovieId:null,addMovieOpen:false,addMovieQuery:"",addMovieResults:[],addMovieVisibleCount:8,addMovieSelection:null,addMovieLoading:false,addMovieError:"",attendanceOpen:false,attendanceMovieId:null,attendanceSelected:[],assetEditorOpen:false,assetMovieId:null,assetLoading:false,assetError:"",assetSections:{frontLogo:true,detailLogo:true,frontImage:true,backStill:true},assetLanguageGroups:{},assetPreviewFlipped:false,noteEditorOpen:false,noteEditorMovieId:null,watchlistSort:"server",historySort:"alpha",watchlistSortDir:"desc",historySortDir:"asc"};
+const state={nav:"watchlist",view:"list",search:"",filter:"all",posterSize:2,posterPageSize:(()=>{try{const n=Number(localStorage.getItem("watchlist-page-size"));return [25,50,100,200].includes(n)?n:50}catch(error){return 50}})(),watchlistPage:1,historyPage:1,showSynopsis:true,showRatings:false,showNote:true,showTrailer:false,showCast:true,showStreamingLinks:true,...savedDisplaySettings,discordWatchThreshold:"watch",detail:null,detailSections:{cast:true,streaming:true,trailer:true},showFilters:false,genreFilters:[],yearFrom:"",yearTo:"",interestUsers:[],interestLevel:"",seenMode:"seen",seenUsers:[],rewatchStatus:"",watchedWith:"",suggestedBy:[],suggestedByExclude:[],genreExclude:[],genreMode:"any",votes:stateVotesPlaceholder||{},removeMovieId:null,addMovieOpen:false,addMovieQuery:"",addMovieResults:[],addMovieVisibleCount:8,addMovieSelection:null,addMovieLoading:false,addMovieError:"",attendanceOpen:false,attendanceMovieId:null,attendanceSelected:[],assetEditorOpen:false,assetMovieId:null,assetLoading:false,assetError:"",assetSections:{},assetLanguageGroups:{},assetPreviewFlipped:false,noteEditorOpen:false,noteEditorMovieId:null,watchlistSort:"server",historySort:"alpha",watchlistSortDir:"desc",historySortDir:"asc"};
 const MOBILE_GRID_COLS=[4,3,2,1];
 const isMobileView=()=>window.matchMedia("(max-width:760px)").matches;
 state.mobilePosterSize=(()=>{try{const n=Number(localStorage.getItem("watchlist-mobile-poster-size"));return n>=1&&n<=4?n:3}catch(error){return 3}})();
@@ -381,6 +381,79 @@ function detailLogoPath(m){
   const a=caseAssets(m);
   return a.detailLogoPath||m.logoPath||m.tmdbAssets?.logos?.find(x=>x.isoLanguage==='en'||!x.isoLanguage)?.filePath||m.tmdbAssets?.logos?.[0]?.filePath||null;
 }
+const CASE_ASPECT=.565;
+const SHADOW_DEFAULTS={
+  front:{size:2,distance:1,angle:90,opacity:82,color:"#000000"},
+  back:{size:1.5,distance:1,angle:90,opacity:72,color:"#000000"}
+};
+const GRADIENT_DEFAULTS={x1:50,y1:100,color1:"#000000",opacity1:100,x2:50,y2:50,color2:"#000000",opacity2:0};
+const ASSET_FLAG_DEFAULTS={frontShadowOn:true,backShadowOn:true,backGradientOn:false,edgeBlur:false,edgeSolid:false};
+const clampNum=(v,min,max,fb)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fb};
+const hexOk=v=>/^#[0-9a-f]{6}$/i.test(String(v||""));
+const cssUrl=u=>"url('"+String(u||"").replace(/'/g,"%27").replace(/"/g,"%22")+"')";
+function hexToRgba(hex,opacityPct){
+  const h=hexOk(hex)?hex:"#000000";
+  return "rgba("+parseInt(h.slice(1,3),16)+","+parseInt(h.slice(3,5),16)+","+parseInt(h.slice(5,7),16)+","+(clampNum(opacityPct,0,100,100)/100).toFixed(3)+")";
+}
+// Shadow units are % of case width, so shadows scale with the case (list, grid, detail, preview).
+function shadowSettings(a,prefix){
+  const d=SHADOW_DEFAULTS[prefix],k=n=>a[prefix+"Shadow"+n];
+  return {on:k("On")!==false,size:clampNum(k("Size"),0,20,d.size),distance:clampNum(k("Distance"),0,15,d.distance),angle:clampNum(k("Angle"),0,360,d.angle),opacity:clampNum(k("Opacity"),0,100,d.opacity),color:hexOk(k("Color"))?k("Color"):d.color};
+}
+// angle: direction the shadow falls, 0° = right, 90° = down. quarterTurns=1 compensates the spine's rotate(90deg).
+function shadowFilter(s,quarterTurns=0){
+  if(!s.on||s.opacity<=0)return "none";
+  const rad=s.angle*Math.PI/180;
+  let dx=Math.cos(rad)*s.distance,dy=Math.sin(rad)*s.distance;
+  if(quarterTurns===1){const t=dx;dx=dy;dy=-t}
+  const u=n=>"calc(var(--box-width) * "+(n/100).toFixed(4)+")";
+  return "drop-shadow("+u(dx)+" "+u(dy)+" "+u(s.size)+" "+hexToRgba(s.color,s.opacity)+")";
+}
+function frontLogoSettings(a){
+  const scaled=a.frontLogoScale!==undefined;
+  return {
+    scale:clampNum(a.frontLogoScale,10,100,84),
+    bottom:clampNum(a.frontLogoBottom,0,90,6),
+    // legacy covers keep their old height cap until the new slider is touched
+    maxH:scaled?.6:(clampNum(a.frontLogoSize,10,40,22)+6)/100,
+    visible:a.frontLogoVisible!==false
+  };
+}
+function imageSettings(a,prefix){ // "frontImage" | "backStill"
+  const legacyX=a[prefix+"X"];
+  return {
+    x:clampNum(a[prefix+"PosX"]!==undefined?a[prefix+"PosX"]:(legacyX!==undefined?100-Number(legacyX):50),0,100,50),
+    y:clampNum(a[prefix+"PosY"]!==undefined?a[prefix+"PosY"]:a[prefix+"Y"],0,100,50),
+    zoom:clampNum(a[prefix+"Zoom"],1,3,prefix==="backStill"?1.04:1)
+  };
+}
+function imageStyle(s){
+  return "object-position:"+s.x+"% "+s.y+"%;"+(s.zoom>1?"transform-origin:"+s.x+"% "+s.y+"%;transform:scale("+s.zoom+");":"");
+}
+function gradientSettings(a){
+  const d=GRADIENT_DEFAULTS;
+  return {on:a.backGradientOn===true,
+    x1:clampNum(a.backGradX1,0,100,d.x1),y1:clampNum(a.backGradY1,0,100,d.y1),color1:hexOk(a.backGradColor1)?a.backGradColor1:d.color1,opacity1:clampNum(a.backGradOpacity1,0,100,d.opacity1),
+    x2:clampNum(a.backGradX2,0,100,d.x2),y2:clampNum(a.backGradY2,0,100,d.y2),color2:hexOk(a.backGradColor2)?a.backGradColor2:d.color2,opacity2:clampNum(a.backGradOpacity2,0,100,d.opacity2)};
+}
+// Two arbitrary points -> a CSS linear-gradient whose stops land exactly on those points.
+function gradientCss(g){
+  const W=CASE_ASPECT*1000,H=1000;
+  const p1={x:g.x1/100*W,y:g.y1/100*H},p2={x:g.x2/100*W,y:g.y2/100*H};
+  let dx=p2.x-p1.x,dy=p2.y-p1.y;
+  if(Math.hypot(dx,dy)<1){dx=0;dy=-1}
+  const t=Math.atan2(dx,-dy),sin=Math.sin(t),cos=Math.cos(t),len=Math.abs(W*sin)+Math.abs(H*cos);
+  const pos=p=>(((p.x-W/2)*sin+(p.y-H/2)*-cos)/len+.5)*100;
+  return "linear-gradient("+(t*180/Math.PI).toFixed(2)+"deg,"+hexToRgba(g.color1,g.opacity1)+" "+pos(p1).toFixed(2)+"%,"+hexToRgba(g.color2,g.opacity2)+" "+pos(p2).toFixed(2)+"%)";
+}
+function gradientNodesMarkup(g){
+  const node=(w,x,y,c)=>'<button type="button" class="vhs-grad-node" data-grad-node="'+w+'" style="--gx:'+x+'%;--gy:'+y+'%;--gc:'+hexToRgba(c,100)+'" aria-label="Gradient '+(w==="1"?"start":"end")+' point" onpointerdown="startGradientDrag(event,\''+w+'\')"></button>';
+  return '<div class="vhs-grad-editor"><svg class="vhs-grad-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="'+g.x1+'" y1="'+g.y1+'" x2="'+g.x2+'" y2="'+g.y2+'" vector-effect="non-scaling-stroke"/></svg>'+node("1",g.x1,g.y1,g.color1)+node("2",g.x2,g.y2,g.color2)+'</div>';
+}
+function edgeSettings(a){
+  return {mode:a.edgeSolid===true?"color":a.edgeBlur===true?"blur":"black",color:hexOk(a.edgeColor)?a.edgeColor:"#000000"};
+}
+const gradientEditing=()=>state.assetSections.backStill===true&&state.assetSections.backGradient===true&&state.assetPreviewFlipped===true;
 let activeServer=null;
 try{activeServer=JSON.parse(localStorage.getItem("watchlist-active-server")||"null")}catch(error){activeServer=null}
 let globalSeenByUser={};
@@ -663,22 +736,100 @@ function saveCaseAssets(movieId=state.assetMovieId,sync=true){
   if(sync&&movieId)persistSharedPatch({caseAssets:{[movieId]:savedCaseAssets[movieId]||{}}});
 }
 function assetDraft(m){
-  const a=caseAssets(m);
-  const num=(value,fallback)=>Number.isFinite(Number(value))?Number(value):fallback;
+  const a=caseAssets(m),fl=frontLogoSettings(a);
   return {
-    frontLogoPath:movieLogoPath(m)||null,
-    frontLogoSize:num(a.frontLogoSize,22),
-    frontLogoBottom:num(a.frontLogoBottom,6),
-    frontLogoVisible:a.frontLogoVisible!==false,
+    frontLogoPath:movieLogoPath(m,a.frontLogoPath)||null,frontLogoScale:fl.scale,frontLogoBottom:fl.bottom,frontLogoVisible:fl.visible,
+    frontShadow:shadowSettings(a,"front"),
     detailLogoPath:a.detailLogoPath||m.logoPath||(m.tmdbAssets?.logos?.[0]?.filePath)||null,
-    frontImagePath:a.frontImagePath!==undefined?a.frontImagePath:(m.textlessPosterPath||m.posterPath||null),
-    frontImageX:num(a.frontImageX,50),
-    frontImageY:num(a.frontImageY,50),
-    backStillPath:a.backStillPath!==undefined?a.backStillPath:(m.backdropPath||null),
-    backStillX:num(a.backStillX,50),
-    backStillY:num(a.backStillY,50)
+    backLogoPath:a.backLogoPath||movieLogoPath(m,a.frontLogoPath)||null,backShadow:shadowSettings(a,"back"),
+    frontImagePath:a.frontImagePath!==undefined?a.frontImagePath:(m.textlessPosterPath||m.posterPath||null),frontImage:imageSettings(a,"frontImage"),
+    backStillPath:a.backStillPath!==undefined?a.backStillPath:(m.backdropPath||null),backStill:imageSettings(a,"backStill"),
+    gradient:gradientSettings(a),edge:edgeSettings(a)
   }
 }
+function assetValueLabel(field,v){
+  const n=Number(v);
+  if(/Zoom$/.test(field))return n.toFixed(2)+"×";
+  if(/Angle$/.test(field))return Math.round(n)+"°";
+  if(/Bottom$/.test(field))return n+"% from bottom";
+  return n+"%";
+}
+function assetSlider(label,field,min,max,step,value){
+  return '<label>'+label+' <input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'" oninput="setAssetDraft(\''+field+'\',this.value)"><b data-asset-value="'+field+'">'+assetValueLabel(field,value)+'</b></label>';
+}
+function assetColor(label,field,value){
+  return '<label>'+label+' <input type="color" value="'+value+'" oninput="setAssetDraft(\''+field+'\',this.value)"></label>';
+}
+function assetToggle(title,desc,field,on){
+  return '<label class="asset-toggle"><span><strong>'+title+'</strong>'+(desc?'<small>'+desc+'</small>':'')+'</span><button type="button" class="toggle'+(on?' on':'')+'" onclick="toggleAssetFlag(\''+field+'\')" aria-label="Toggle '+title+'" aria-pressed="'+on+'"></button></label>';
+}
+function shadowControls(prefix,s){
+  const f=n=>prefix+"Shadow"+n;
+  return assetToggle("Drop shadow","",f("On"),s.on)+(s.on?'<div class="asset-controls">'+assetSlider("Size",f("Size"),0,20,.5,s.size)+assetSlider("Distance",f("Distance"),0,15,.5,s.distance)+assetSlider("Angle",f("Angle"),0,360,1,s.angle)+assetSlider("Opacity",f("Opacity"),0,100,1,s.opacity)+assetColor("Color",f("Color"),s.color)+'</div>':"");
+}
+// Re-render only the preview case. Cheap, and avoids per-field DOM patching.
+function refreshPreviewCase(){
+  const m=movies.find(x=>x.id===state.assetMovieId),stage=document.querySelector("[data-asset-preview] .vhs-stage");
+  if(!m||!stage)return;
+  stage.innerHTML=caseFaces(m,backContent(m),"",true,null,{gradientEditor:gradientEditing()});
+  const inner=stage.querySelector(".vhs-inner");
+  inner.style.setProperty("--box-width",stage.offsetWidth+"px");
+  inner.style.setProperty("--box-height",stage.offsetHeight+"px");
+}
+window.setAssetDraft=(field,value)=>{
+  const m=movies.find(x=>x.id===state.assetMovieId);if(!m||!canEditCaseAssets())return;
+  const a=savedCaseAssets[m.id]||{};
+  a[field]=typeof value==="boolean"?value:(typeof value==="string"&&value.charAt(0)==="#")?value:Number(value);
+  savedCaseAssets[m.id]=a;assetEditorDirty=true;saveCaseAssets(false);
+  const label=document.querySelector('[data-asset-value="'+field+'"]');
+  if(label)label.textContent=assetValueLabel(field,a[field]);
+  refreshPreviewCase();
+};
+window.toggleAssetFlag=field=>{
+  const m=movies.find(x=>x.id===state.assetMovieId);if(!m||!canEditCaseAssets())return;
+  const a=savedCaseAssets[m.id]||{};
+  const cur=a[field]===undefined?ASSET_FLAG_DEFAULTS[field]:a[field];
+  a[field]=!cur;
+  if(field==="edgeBlur"&&a.edgeBlur)a.edgeSolid=false;   // blur and solid color are mutually exclusive
+  if(field==="edgeSolid"&&a.edgeSolid)a.edgeBlur=false;
+  savedCaseAssets[m.id]=a;assetEditorDirty=true;saveCaseAssets(false);
+  const view=preserveArtworkView();render();restoreArtworkView(view);
+};
+window.resetBackGradient=()=>{
+  const m=movies.find(x=>x.id===state.assetMovieId);if(!m||!canEditCaseAssets())return;
+  const a=savedCaseAssets[m.id]||{},d=GRADIENT_DEFAULTS;
+  // write explicit defaults: the server-side JSON merge never deletes keys
+  Object.assign(a,{backGradX1:d.x1,backGradY1:d.y1,backGradColor1:d.color1,backGradOpacity1:d.opacity1,backGradX2:d.x2,backGradY2:d.y2,backGradColor2:d.color2,backGradOpacity2:d.opacity2});
+  savedCaseAssets[m.id]=a;assetEditorDirty=true;saveCaseAssets(false);
+  const view=preserveArtworkView();render();restoreArtworkView(view);
+};
+function updateGradientLive(a){
+  const live=document.querySelector("[data-asset-preview] .vhs-inner");if(!live)return;
+  const g=gradientSettings(a);let layer=live.querySelector(".vhs-back-gradient");
+  if(g.on){
+    if(!layer){layer=document.createElement("div");layer.className="vhs-back-gradient";live.querySelector(".vhs-back-art").after(layer)}
+    layer.style.background=gradientCss(g);
+  }else if(layer)layer.remove();
+  const line=live.querySelector(".vhs-grad-line line");
+  if(line){line.setAttribute("x1",g.x1);line.setAttribute("y1",g.y1);line.setAttribute("x2",g.x2);line.setAttribute("y2",g.y2)}
+  live.querySelectorAll(".vhs-grad-node").forEach(n=>{const w=n.dataset.gradNode;n.style.setProperty("--gx",g["x"+w]+"%");n.style.setProperty("--gy",g["y"+w]+"%");n.style.setProperty("--gc",hexToRgba(g["color"+w],100))});
+}
+window.startGradientDrag=(event,which)=>{
+  const m=movies.find(x=>x.id===state.assetMovieId);
+  if(!m||!canEditCaseAssets()||!gradientEditing())return;
+  event.preventDefault();event.stopPropagation();
+  const node=event.currentTarget,face=node.closest(".vhs-back");if(!face)return;
+  node.setPointerCapture(event.pointerId);
+  const move=e=>{
+    const r=face.getBoundingClientRect();if(!r.width||!r.height)return;
+    const x=Math.round(Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100))*10)/10;
+    const y=Math.round(Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100))*10)/10;
+    const a=savedCaseAssets[m.id]||{};a["backGradX"+which]=x;a["backGradY"+which]=y;
+    savedCaseAssets[m.id]=a;assetEditorDirty=true;updateGradientLive(a);
+  };
+  const end=()=>{node.removeEventListener("pointermove",move);node.removeEventListener("pointerup",end);node.removeEventListener("pointercancel",end);saveCaseAssets(false)};
+  node.addEventListener("pointermove",move);node.addEventListener("pointerup",end);node.addEventListener("pointercancel",end);
+};
 
 function currentVote(id){return state.votes[id]||null}
 function voterEntries(m){const byName=new Map();Object.entries(m.voterResponses||{}).forEach(([name,answer])=>{const color=({must:"must",interested:"green",watch:"yellow",no:"red"})[answer]||answer;byName.set(name,[name,color,responseLabel(answer)])});(m.voters||[]).forEach(([name,color])=>{if(!byName.has(name))byName.set(name,[name,color,({green:"Interested",yellow:"I'd Watch",red:"Not Interested",must:"Must Watch"})[color]||"No response"])});const mine=currentVote(m.id);if(mine)byName.set(currentUser,[currentUser,({must:"must",interested:"green",watch:"yellow",no:"red"})[mine],responseLabel(mine)]);return [...byName.values()]}
@@ -797,7 +948,7 @@ function responseButtons(m,compact=false){const mine=currentVote(m.id);return `<
 
 function listView(items,historyMode=false,showRank=true){const globalRanks=new Map(movies.filter(x=>!x.watched&&!isUpcomingMovie(x)).slice().sort((a,b)=>compareServerInterest(b,a)).map((m,i)=>[m.id,i+1]));return `<div class="list">${items.map((m,i)=>{const mine=currentVote(m.id),rank=globalRanks.get(m.id)||"—";return `<article class="row ${mine==="no"?"not-interested-row":""} ${historyMode?"history-row":""}" data-movie-id="${m.id}">${historyMode?"":`<div class="rank">${showRank?(rank<=5?rankSticker(rank,"list-rank-sticker"):`#${rank}`):""}</div>`}<div class="list-vhs" aria-hidden="true"><div class="vhs-stage">${caseFaces(m,"","list-vhs-inner")}</div></div><div data-open-movie="${m.id}" onclick="openMovie('${m.id}')" style="cursor:pointer"><div class="title">${m.title}</div><div class="meta">${m.year} · ${m.genre} · ${m.director}</div>${historyMode?"":responseButtons(m,true)}</div><div>${historyMode?stack((m.watchedBy||[]).map(n=>[n,"watched","Watched"])):stack(listStackEntries(m))}</div>${seenButton(m)}</article>`}).join("")}</div>`}
 
-function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null){
+function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts={}){
   const assets=caseAssets(m);
   const frontSize=imageSize||(state.view==="grid"&&state.posterSize>=3?"w500":"w342");
   const poster=m.posterPath&&window.TMDB?TMDB.image(m.posterPath,frontSize):fallback(m.title,m.year);
@@ -806,16 +957,24 @@ function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null){
   const frontImage=frontPath&&window.TMDB?TMDB.image(frontPath,frontSize):defaultPoster;
   const backPath=assets.backStillPath||m.backdropPath||m.posterPath||null;
   const backdrop=backPath&&window.TMDB?TMDB.image(backPath,"w780"):poster;
-  const logoPath=movieLogoPath(m,assets.frontLogoPath);
-  const logo=logoPath&&window.TMDB?TMDB.image(logoPath,"w300"):"";
-  const logoMarkup=logo?`<img class="vhs-logo" src="${logo}" alt="" aria-hidden="true">`:`<div class="vhs-logo-fallback">${m.title}</div>`;
-  const frontLogo=`<div class="vhs-front-logo${assets.frontLogoVisible===false?" asset-logo-hidden":""}" style="--front-logo-size:${Number.isFinite(Number(assets.frontLogoSize))?Number(assets.frontLogoSize):22}%;--front-logo-bottom:${Number.isFinite(Number(assets.frontLogoBottom))?Number(assets.frontLogoBottom):6}%;--front-logo-image:url("${logo}")" aria-hidden="true">${logoMarkup}</div>`;
-  const spineMarkup=logo?`<img class="vhs-spine-logo" src="${logo}" alt="" aria-hidden="true">`:`<span class="spine-label">${m.title}</span>`;
-  const style=`--poster-art:url("${frontImage}");--backdrop-art:url("${backdrop}")`;
-  const objectPosition=`object-position:${Number.isFinite(Number(assets.frontImageX))?100-Number(assets.frontImageX):50}% ${Number.isFinite(Number(assets.frontImageY))?Number(assets.frontImageY):50}%`;
-  return `<div class="vhs-inner ${extraClass}" style="${style}">
-    <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${objectPosition}">${frontLogo}</div>
-    <div class="vhs-back"><img class="vhs-back-art" src="${backdrop}" alt="" aria-hidden="true" style="object-position:${Number.isFinite(Number(assets.backStillX))?100-Number(assets.backStillX):50}% ${Number.isFinite(Number(assets.backStillY))?Number(assets.backStillY):50}%"><div class="vhs-back-scroll">${logo&&window.TMDB?`<div class="vhs-back-logo">${logoMarkup}</div>`:""}${backHtml}</div></div>
+  const frontLogoPath=movieLogoPath(m,assets.frontLogoPath);
+  const sidePath=assets.backLogoPath||frontLogoPath;
+  const tmdbLogo=p=>p&&window.TMDB?TMDB.image(p,"w300"):"";
+  const frontLogoUrl=tmdbLogo(frontLogoPath),sideLogoUrl=tmdbLogo(sidePath);
+  const fl=frontLogoSettings(assets),fs=imageSettings(assets,"frontImage"),bs=imageSettings(assets,"backStill");
+  const backShadow=shadowSettings(assets,"back"),grad=gradientSettings(assets),edge=edgeSettings(assets);
+  const fallbackTitle=`<div class="vhs-logo-fallback">${m.title}</div>`;
+  const frontLogoMarkup=frontLogoUrl?`<img class="vhs-logo" src="${frontLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(shadowSettings(assets,"front"))}">`:fallbackTitle;
+  const backLogoMarkup=sideLogoUrl?`<img class="vhs-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow)}">`:fallbackTitle;
+  const spineMarkup=sideLogoUrl?`<img class="vhs-spine-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow,1)}">`:`<span class="spine-label">${m.title}</span>`;
+  const edgeVars=edge.mode==="color"
+    ?"--edge-color:"+edge.color+";--edge-image:none;--edge-filter:none"
+    :edge.mode==="blur"
+    ?"--edge-color:#000000;--edge-image:"+cssUrl(backdrop)+";--edge-filter:blur(calc(var(--box-width) * .035)) brightness(.55)"
+    :"--edge-color:#000000;--edge-image:none;--edge-filter:none";
+  return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
+    <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div></div>
+    <div class="vhs-back"><img class="vhs-back-art" src="${backdrop}" alt="" aria-hidden="true" style="${imageStyle(bs)}">${grad.on?`<div class="vhs-back-gradient" style="background:${gradientCss(grad)}"></div>`:""}<div class="vhs-back-scroll">${sideLogoUrl?`<div class="vhs-back-logo">${backLogoMarkup}</div>`:""}${backHtml}</div>${opts.gradientEditor?gradientNodesMarkup(grad):""}</div>
     <div class="vhs-side vhs-right">${spineMarkup}</div>
     <div class="vhs-side vhs-left">${spineMarkup}</div><div class="vhs-side vhs-top"></div><div class="vhs-side vhs-bottom"></div>
   </div>`;
@@ -1152,7 +1311,7 @@ function assetCards(items,type,selected){
     const cards=group.map(a=>{
       const safe=encodeURIComponent(String(a.filePath));
       const sel=selected===a.filePath?" selected":"";
-      const size=type==="logo"||type==="detail-logo"?"w300":type==="poster"?"w185":"w300";
+      const size=type==="logo"||type==="detail-logo"||type==="back-logo"?"w300":type==="poster"?"w185":"w300";
       return `<button class="asset-card${sel}" onclick="chooseAsset('${type}','${safe}')" title="${assetLanguageName(key)}"><img src="${assetImage(a.filePath,size)}" alt=""><span>${assetLanguageName(key)}</span></button>`;
     }).join("");
     return `<div class="asset-language-group ${open?"open":""}">
@@ -1163,11 +1322,11 @@ function assetCards(items,type,selected){
     </div>`;
   }).join("")
 }
-function assetSection(id,number,title,description,body){
-  const open=state.assetSections[id]!==false;
-  return `<div class="asset-section ${open?"open":""}">
+function assetSection(id,number,title,description,body,extraClass=""){
+  const open=state.assetSections[id]===true;
+  return `<div class="asset-section ${extraClass} ${open?"open":""}">
     <button type="button" class="asset-heading asset-section-toggle" onclick="toggleAssetSection('${id}',event)" aria-expanded="${open}">
-      <span><strong>${number}. ${title}</strong><small>${description}</small></span><b>${open?"−":"+"}</b>
+      <span><strong>${number?number+". ":""}${title}</strong><small>${description}</small></span><b>${open?"−":"+"}</b>
     </button>
     ${open?body:""}
   </div>`
@@ -1200,7 +1359,8 @@ window.toggleAssetSection=(id,event)=>{
   event?.stopPropagation();
   ++assetPreviewFlipRequest;
   const view=preserveArtworkView();
-  state.assetSections[id]=state.assetSections[id]===false;
+  state.assetSections[id]=!state.assetSections[id];
+  if(id==="backGradient"&&state.assetSections[id])state.assetPreviewFlipped=true; // gradient lives on the back
   render();
   restoreArtworkView(view);
 };
@@ -1215,33 +1375,39 @@ window.toggleAssetLanguage=(id,event)=>{
 function assetEditor(){
   const m=movies.find(x=>x.id===state.assetMovieId);
   if(!state.assetEditorOpen||state.nav!=="detail"||state.detail!==state.assetMovieId||!m||!canEditCaseAssets())return "";
-  const d=assetDraft(m),tmdb=m.tmdbAssets||{};
-  const frontLogoBody='<div class="asset-grid-scroll"><div class="asset-grid asset-language-list logo-grid">'+assetCards(tmdb.logos||[],"logo",d.frontLogoPath)+'</div></div>'+
-    '<div class="asset-controls">'+
-      '<label>Logo size <input type="range" min="10" max="40" value="'+d.frontLogoSize+'" oninput="setAssetDraft(\'frontLogoSize\',this.value)"><b data-asset-value="frontLogoSize">'+d.frontLogoSize+'%</b></label>'+
-      '<label>Vertical position <input type="range" min="0" max="100" value="'+d.frontLogoBottom+'" oninput="setAssetDraft(\'frontLogoBottom\',this.value)"><b data-asset-value="frontLogoBottom">'+d.frontLogoBottom+'% from bottom</b></label>'+
-    '</div>'+
-    '<label class="asset-toggle"><span><strong>Show logo on front</strong><small>Keep the logo on the back and spines even when hidden here.</small></span><button type="button" class="toggle '+(d.frontLogoVisible?"on":"")+'" onclick="toggleAssetLogo(this)" aria-label="Toggle front logo"></button></label>';
-  const detailLogoBody='<div class="asset-grid-scroll"><div class="asset-grid asset-language-list logo-grid">'+assetCards(tmdb.logos||[],"detail-logo",d.detailLogoPath)+'</div></div>';
-  const frontImageBody='<div class="asset-grid-scroll"><div class="asset-grid asset-language-list poster-grid">'+assetCards(tmdb.posters||[],"poster",d.frontImagePath)+'</div></div>'+
-    '<div class="asset-controls">'+
-      '<label>Horizontal crop <input type="range" min="0" max="100" value="'+d.frontImageX+'" oninput="setAssetDraft(\'frontImageX\',this.value)"><b data-asset-value="frontImageX">'+d.frontImageX+'%</b></label>'+
-      '<label>Vertical crop <input type="range" min="0" max="100" value="'+d.frontImageY+'" oninput="setAssetDraft(\'frontImageY\',this.value)"><b data-asset-value="frontImageY">'+d.frontImageY+'%</b></label>'+
-    '</div>';
-  const backStillBody='<div class="asset-grid-scroll"><div class="asset-grid asset-language-list backdrop-grid">'+assetCards(tmdb.backdrops||[],"backdrop",d.backStillPath)+'</div></div>'+
-    '<div class="asset-controls">'+
-      '<label>Horizontal position <input type="range" min="0" max="100" value="'+d.backStillX+'" oninput="setAssetDraft(\'backStillX\',this.value)"><b data-asset-value="backStillX">'+d.backStillX+'%</b></label>'+
-      '<label>Vertical position <input type="range" min="0" max="100" value="'+d.backStillY+'" oninput="setAssetDraft(\'backStillY\',this.value)"><b data-asset-value="backStillY">'+d.backStillY+'%</b></label>'+
-    '</div>';
+  const d=assetDraft(m),tmdb=m.tmdbAssets||{},editing=gradientEditing();
+  const picker=(items,type,selected,cls)=>'<div class="asset-grid-scroll"><div class="asset-grid asset-language-list '+cls+'">'+assetCards(items||[],type,selected)+'</div></div>';
+  const frontLogoBody=picker(tmdb.logos,"logo",d.frontLogoPath,"logo-grid")+
+    '<div class="asset-controls">'+assetSlider("Logo size","frontLogoScale",10,100,1,d.frontLogoScale)+assetSlider("Vertical position","frontLogoBottom",0,90,1,d.frontLogoBottom)+'</div>'+
+    '<label class="asset-toggle"><span><strong>Show logo on front</strong><small>Keep the logo on the back and spines even when hidden here.</small></span><button type="button" class="toggle '+(d.frontLogoVisible?"on":"")+'" onclick="toggleAssetLogo(this)" aria-label="Toggle front logo"></button></label>'+
+    shadowControls("front",d.frontShadow);
+  const detailLogoBody=picker(tmdb.logos,"detail-logo",d.detailLogoPath,"logo-grid");
+  const sideLogoBody=picker(tmdb.logos,"back-logo",d.backLogoPath,"logo-grid")+shadowControls("back",d.backShadow);
+  const frontImageBody=picker(tmdb.posters,"poster",d.frontImagePath,"poster-grid")+
+    '<div class="asset-controls">'+assetSlider("Horizontal position","frontImagePosX",0,100,1,d.frontImage.x)+assetSlider("Vertical position","frontImagePosY",0,100,1,d.frontImage.y)+assetSlider("Zoom","frontImageZoom",1,3,.01,d.frontImage.zoom)+'</div>';
+  const g=d.gradient;
+  const gradientBody=assetToggle("Enable gradient","Fades the back image. Drag the two nodes on the cover to place it.","backGradientOn",g.on)+
+    '<div class="asset-stop"><div class="asset-stop-title">Start node</div><div class="asset-controls">'+assetColor("Color","backGradColor1",g.color1)+assetSlider("Opacity","backGradOpacity1",0,100,1,g.opacity1)+'</div></div>'+
+    '<div class="asset-stop"><div class="asset-stop-title">End node</div><div class="asset-controls">'+assetColor("Color","backGradColor2",g.color2)+assetSlider("Opacity","backGradOpacity2",0,100,1,g.opacity2)+'</div></div>'+
+    '<div class="asset-inline-actions"><button type="button" class="ghost" onclick="resetBackGradient()">Reset gradient</button></div>';
+  const backStillBody=picker(tmdb.backdrops,"backdrop",d.backStillPath,"backdrop-grid")+
+    '<div class="asset-controls">'+assetSlider("Horizontal position","backStillPosX",0,100,1,d.backStill.x)+assetSlider("Vertical position","backStillPosY",0,100,1,d.backStill.y)+assetSlider("Zoom","backStillZoom",1,3,.01,d.backStill.zoom)+'</div>'+
+    assetSection("backGradient","","Gradient overlay","Optional fade over the back image.",gradientBody,"asset-subsection");
+  const e=d.edge;
+  const edgeBody=assetToggle("Blurred back image","Use a blurred copy of the back image. Turning this on turns off solid color.","edgeBlur",e.mode==="blur")+
+    assetToggle("Solid color","Turning this on turns off blur. Plain black when both are off.","edgeSolid",e.mode==="color")+
+    (e.mode==="color"?'<div class="asset-controls">'+assetColor("Color","edgeColor",e.color)+'</div>':"");
   return '<div class="modal-backdrop open artwork-backdrop" onclick="if(event.target===this)closeAssetEditor()">'+
     '<section class="asset-modal artwork-picker" role="dialog" aria-modal="true" aria-labelledby="asset-title">'+
-      '<div class="artwork-live-preview"><div class="artwork-preview-label">LIVE PREVIEW</div><div class="artwork-preview-case'+(state.assetPreviewFlipped?" flipped":"")+'" data-asset-preview data-vhs="'+m.id+'" title="Move the mouse over the case to tilt · click to flip"><div class="vhs-stage" onclick="toggleCase(event,this.parentElement)">'+caseFaces(m,backContent(m))+'</div></div><div class="artwork-preview-hint">Move over the case to tilt · click to flip</div></div>'+
+      '<div class="artwork-live-preview"><div class="artwork-preview-label">LIVE PREVIEW</div><div class="artwork-preview-case'+(state.assetPreviewFlipped?" flipped":"")+(editing?" gradient-editing":"")+'" data-asset-preview data-vhs="'+m.id+'" title="Move the mouse over the case to tilt · click to flip"><div class="vhs-stage" onclick="toggleCase(event,this.parentElement)">'+caseFaces(m,backContent(m),"",true,null,{gradientEditor:editing})+'</div></div><div class="artwork-preview-hint">'+(editing?"Drag the nodes to position the gradient":"Move over the case to tilt · click to flip")+'</div></div>'+
       '<div class="artwork-controls-column"><div class="modal-head"><div><div class="eyebrow">TMDB ARTWORK</div><h2 id="asset-title">Customize case artwork</h2><p class="asset-sub">Choose the artwork you want to use for this movie.</p></div><button class="modal-close" onclick="closeAssetEditor()" aria-label="Close">×</button></div>'+
       (state.assetLoading?'<div class="add-status">Loading artwork from TMDB…</div>':state.assetError?'<div class="add-status error">'+state.assetError+'</div>':
-        assetSection("frontLogo",1,"Front logo","Used on the front, spine, and back of the VHS case.",frontLogoBody)+
+        assetSection("frontLogo",1,"Front logo","Size, position and shadow of the logo on the front.",frontLogoBody)+
         assetSection("detailLogo",2,"Details-page logo","Independent from the logo used on the physical case.",detailLogoBody)+
-        assetSection("frontImage",3,"Front image","Choose any TMDB poster asset, including language-specific versions.",frontImageBody)+
-        assetSection("backStill",4,"Back still","Choose the TMDB backdrop/still shown behind the back-of-case information.",backStillBody)+
+        assetSection("sideLogo",3,"Back & side logo","Used on the back cover and spines, with its own shadow.",sideLogoBody)+
+        assetSection("frontImage",4,"Front image","Choose a TMDB poster, then position and zoom it.",frontImageBody)+
+        assetSection("backStill",5,"Back still","Choose a TMDB backdrop, position it, and add a gradient.",backStillBody)+
+        assetSection("edges",6,"Top & sides","Look of the case's top, bottom and side faces.",edgeBody)+
         '<div class="asset-actions"><button class="ghost" onclick="closeAssetEditor()">Done</button></div>')+
       '</div></section></div>';
 }
@@ -1468,6 +1634,7 @@ function bindVhsTilt(){
 }
 window.toggleCase=(e,el)=>{
   if(!el||e.target.closest("button,input"))return;
+  if(el.classList.contains("gradient-editing"))return;
   el.classList.toggle("flipped");
   if(el.closest("[data-asset-preview]"))state.assetPreviewFlipped=el.classList.contains("flipped");
 };
@@ -1502,6 +1669,7 @@ window.confirmAddMovie=()=>{
 window.openAssetEditor=async id=>{
   if(!canEditCaseAssets()||state.nav!=="detail"||state.detail!==id)return;
   assetEditorDirty=false;
+  state.assetSections={};
   state.assetMovieId=id;state.assetEditorOpen=true;state.assetLoading=true;state.assetError="";render();
   const initialMovie=movies.find(x=>x.id===id);
   try{
@@ -1563,12 +1731,13 @@ window.chooseAsset=(type,encodedPath)=>{
   const a=savedCaseAssets[m.id]||{};
   if(type==="logo")a.frontLogoPath=path;
   else if(type==="detail-logo")a.detailLogoPath=path;
+  else if(type==="back-logo")a.backLogoPath=path;
   else if(type==="poster")a.frontImagePath=path;
   else if(type==="backdrop")a.backStillPath=path;
   savedCaseAssets[m.id]=a;assetEditorDirty=true;saveCaseAssets(false);
 
-  const targetFlipped=type==="backdrop"?true:type==="poster"?false:wasFlipped;
-  const shouldAnimateFlip=(type==="poster"||type==="backdrop")&&wasFlipped!==targetFlipped;
+  const targetFlipped=(type==="backdrop"||type==="back-logo")?true:type==="poster"?false:wasFlipped;
+  const shouldAnimateFlip=(type==="poster"||type==="backdrop"||type==="back-logo")&&wasFlipped!==targetFlipped;
   const request=++assetPreviewFlipRequest;
 
   // When changing to the opposite side, render the preview on its current side
@@ -1606,45 +1775,7 @@ window.toggleAssetLogo=(button)=>{
   if(logo)logo.classList.toggle("asset-logo-hidden",!next);
   if(button)button.classList.toggle("on",next);
 };
-window.setAssetDraft=(field,value)=>{
-  const m=movies.find(x=>x.id===state.assetMovieId);if(!m||!canEditCaseAssets())return;
-  const a=savedCaseAssets[m.id]||{};
-  a[field]=field==="frontLogoVisible"?Boolean(value):Number(value);
-  savedCaseAssets[m.id]=a;assetEditorDirty=true;saveCaseAssets(false);
 
-  const label=document.querySelector('[data-asset-value="'+field+'"]');
-  if(label)label.textContent=field==="frontLogoBottom"?value+"% from bottom":value+"%";
-
-  const live=document.querySelector("[data-asset-preview] .vhs-inner");
-  if(!live)return;
-
-  if(field==="frontLogoSize"||field==="frontLogoBottom"){
-    const logo=live.querySelector(".vhs-front-logo");
-    if(logo)logo.style.setProperty(field==="frontLogoSize"?"--front-logo-size":"--front-logo-bottom",Number(value)+"%");
-  }
-  if(field==="frontImageX"||field==="frontImageY"){
-    const img=live.querySelector(".vhs-front>img");
-    if(img){
-      const x=field==="frontImageX"?100-Number(value):100-Number(a.frontImageX??50);
-      const y=field==="frontImageY"?Number(value):Number(a.frontImageY??50);
-      img.style.objectPosition=x+"% "+y+"%";
-    }
-  }
-  if(field==="backStillX"||field==="backStillY"){
-    const img=live.querySelector(".vhs-back-art");
-    if(img){
-      const x=field==="backStillX"?100-Number(value):100-Number(a.backStillX??50);
-      const y=field==="backStillY"?Number(value):Number(a.backStillY??50);
-      img.style.objectPosition=x+"% "+y+"%";
-    }
-  }
-  if(field==="frontLogoVisible"){
-    const logo=live.querySelector(".vhs-front-logo");
-    if(logo)logo.classList.toggle("asset-logo-hidden",!Boolean(value));
-    const toggle=document.querySelector(".asset-toggle .toggle");
-    if(toggle)toggle.classList.toggle("on",Boolean(value));
-  }
-};
 window.setNav=x=>{if(!["watchlist","history","people","settings"].includes(x))return;savePersistentFilterState(state.nav);state.watchlistPage=1;state.historyPage=1;state.nav=x;state.detail=null;loadPersistentFilterState();state.showFilters=hasAppliedFilters(x);const target=routeUrl(x,null);if(window.location.pathname+window.location.search!==target)window.history.pushState(null,document.title,target);render();};window.setView=x=>{state.view=x==="grid"?"grid":"list";try{localStorage.setItem("watchlist-view",state.view)}catch(error){}render()};window.toggleFilters=()=>{state.showFilters=!state.showFilters;render()};window.setFilter=x=>{resetMoviePages();state.filter=x;render()};window.setPosterSize=x=>{state.posterSize=Math.max(1,Math.min(4,Math.round(Number(x)||1)));saveUserSettings();render()};window.toggleSetting=k=>{state[k]=!state[k];if(displaySettingKeys.includes(k)){try{const saved={};displaySettingKeys.forEach(key=>saved[key]=Boolean(state[key]));localStorage.setItem("watchlist-display-settings",JSON.stringify(saved))}catch(error){}saveUserSettings()}render();if(k==="showRatings"&&state[k]&&state.nav==="detail"){const movie=movies.find(x=>x.id===state.detail);if(movie)loadExternalRatings(movie)}};window.toggleDetailSection=k=>{state.detailSections[k]=!state.detailSections[k];render()};async function loadExternalRatings(movie){if(!state.showRatings||movie.ratingsLoaded||movie.ratingsLoading||movie.ratingsError)return;movie.ratingsLoading=true;movie.ratingsError=false;try{if(!movie.imdbId&&movie.tmdbId){const details=await TMDB.details(movie.tmdbId);TMDB.apply(movie,details)}if(!movie.imdbId)throw new Error("No IMDb ID");const endpoint=window.WATCHLIST_OMDB_ENDPOINT||(location.hostname.endsWith("github.io")?"https://the-watchlist-two.vercel.app/api/omdb":"/api/omdb");const url=new URL(endpoint,window.location.origin);url.searchParams.set("imdbID",movie.imdbId);const response=await fetch(url);const data=await response.json().catch(()=>({}));if(!response.ok||data.error)throw new Error("Ratings unavailable");movie.imdbRating=data.imdbRating&&data.imdbRating!=="N/A"?data.imdbRating:null;movie.rottenTomatoesRating=data.rottenTomatoesRating&&data.rottenTomatoesRating!=="N/A"?data.rottenTomatoesRating:null;movie.ratingsLoaded=true;movie.ratingsLoading=false;
 persistSharedPatch({movies:[{id:movie.id,imdbRating:movie.imdbRating,rottenTomatoesRating:movie.rottenTomatoesRating}]});}catch(error){movie.ratingsError=true;}finally{movie.ratingsLoading=false;if(state.nav==="detail"&&state.detail===movie.id)render()}}
 window.openMovie=id=>{const movie=movies.find(x=>String(x.id)===String(id));if(!movie)return;window.location.href=routeUrl("detail",movie.id);if(movie.tmdbId&&!movie.tmdbDetailsLoading){movie.tmdbDetailsLoading=true;TMDB.details(movie.tmdbId).then(data=>{TMDB.apply(movie,data);movie.tmdbDetailsLoaded=true;if(state.showRatings)loadExternalRatings(movie);}).catch(error=>console.warn("TMDB details unavailable for "+movie.title,error.message)).finally(()=>{movie.tmdbDetailsLoading=false;if(state.nav==="detail"&&state.detail===movie.id)render()})}else if(state.showRatings)loadExternalRatings(movie)};window.togglePerson=p=>{
