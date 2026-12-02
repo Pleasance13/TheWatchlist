@@ -1961,3 +1961,28 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .asset-stop{margin-top:12px}
 .asset-stop-title{margin-bottom:8px;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .asset-inline-actions{display:flex;justify-content:flex-end;margin-top:12px}
+
+
+/* ===== Restore: back face of the VHS case ===== */
+.vhs-front,.vhs-back{position:absolute;inset:0;transform-style:preserve-3d;backface-visibility:hidden}
+.vhs-back{
+  overflow:hidden;
+  transform:rotateY(180deg) translateZ(calc(var(--depth)/2 + .5px));
+  border-radius:0;
+  background:linear-gradient(145deg,#292e34,#121417);
+  border:1px solid #4a5058;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.035),inset 0 0 22px rgba(0,0,0,.35);
+  padding:0;
+  isolation:isolate;
+}
+.vhs-back:before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.045),transparent 32%,rgba(0,0,0,.12));pointer-events:none;z-index:0}
+.vhs-back-art{position:absolute;inset:0;width:100%;height:100%;z-index:0;object-fit:cover;filter:brightness(.42) saturate(.78) contrast(1.04)}
+.vhs-back-scroll{
+  position:relative;z-index:1;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;
+  padding:0 calc(var(--box-width) * .075) calc(var(--box-height) * .056); /* top padding is 0, matching your later padding-top:0 override */
+  scrollbar-width:none;overscroll-behavior:contain;
+}
+.vhs-back-scroll::-webkit-scrollbar{display:none}
+.vhs-back-logo{position:relative;top:auto;left:auto;right:auto;width:calc(100% - 14%);height:calc(var(--box-height) * .16);display:flex;align-items:center;justify-content:center;margin:calc(var(--box-height) * .045) auto calc(var(--box-height) * .012);pointer-events:none;overflow:visible}
+.vhs-back-logo .vhs-logo{width:auto;max-width:100%;max-height:100%;object-fit:contain}
+.vhs-back-logo .vhs-logo-fallback{color:#f1eee5;font-size:calc(var(--box-height) * .045);line-height:1;font-weight:850;letter-spacing:.02em;text-align:center;text-shadow:0 2px 4px rgba(0,0,0,.9)}
