@@ -759,7 +759,7 @@ function assetSlider(label,field,min,max,step,value){
   return '<label>'+label+' <input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'" oninput="setAssetDraft(\''+field+'\',this.value)"><b data-asset-value="'+field+'">'+assetValueLabel(field,value)+'</b></label>';
 }
 function assetColor(label,field,value){
-  return '<label>'+label+' <input type="color" value="'+value+'" oninput="setAssetDraft(\''+field+'\',this.value)"></label>';
+  return '<label>'+label+' <button type="button" class="color-swatch" data-color-field="'+field+'" style="--swatch:'+value+'" onclick="openColorPicker(this,event)" aria-label="'+label+' color"></button><b data-color-hex="'+field+'">'+value.toUpperCase()+'</b></label>';
 }
 function assetToggle(title,desc,field,on){
   return '<label class="asset-toggle"><span><strong>'+title+'</strong>'+(desc?'<small>'+desc+'</small>':'')+'</span><button type="button" class="toggle'+(on?' on':'')+'" onclick="toggleAssetFlag(\''+field+'\')" aria-label="Toggle '+title+'" aria-pressed="'+on+'"></button></label>';
@@ -831,6 +831,72 @@ window.startGradientDrag=(event,which)=>{
   const end=()=>{node.removeEventListener("pointermove",move);node.removeEventListener("pointerup",end);node.removeEventListener("pointercancel",end);saveCaseAssets(false)};
   node.addEventListener("pointermove",move);node.addEventListener("pointerup",end);node.addEventListener("pointercancel",end);
 };
+
+const cp={el:null,anchor:null,field:null,h:0,s:0,v:0};
+const CP_PRESETS=["#000000","#ffffff","#1a1a1a","#ded6c4","#e65d54","#e29655","#e5da52","#7edb6d","#7991c5","#8a6bb8","#0f1b3d","#5a1a1a","#1f3d2b","#6b4a2b","#3a3e44","#c8cbd0"];
+function hexToHsv(hex){
+  const h=hexOk(hex)?hex:"#000000";
+  const r=parseInt(h.slice(1,3),16)/255,g=parseInt(h.slice(3,5),16)/255,b=parseInt(h.slice(5,7),16)/255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+  let hue=0;
+  if(d){hue=max===r?((g-b)/d)%6:max===g?(b-r)/d+2:(r-g)/d+4;hue*=60;if(hue<0)hue+=360}
+  return {h:hue,s:max?d/max:0,v:max};
+}
+function hsvToHex(h,s,v){
+  const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;
+  let r,g,b;
+  if(h<60)[r,g,b]=[c,x,0];else if(h<120)[r,g,b]=[x,c,0];else if(h<180)[r,g,b]=[0,c,x];else if(h<240)[r,g,b]=[0,x,c];else if(h<300)[r,g,b]=[x,0,c];else[r,g,b]=[c,0,x];
+  const to=n=>Math.round((n+m)*255).toString(16).padStart(2,"0");
+  return "#"+to(r)+to(g)+to(b);
+}
+function syncColorPicker(){
+  if(!cp.el)return;
+  const hex=hsvToHex(cp.h,cp.s,cp.v),el=cp.el;
+  el.querySelector(".cp-sv").style.setProperty("--cp-hue","hsl("+cp.h+",100%,50%)");
+  const handle=el.querySelector(".cp-sv-handle");handle.style.left=cp.s*100+"%";handle.style.top=(1-cp.v)*100+"%";
+  el.querySelector(".cp-hue").value=cp.h;
+  el.querySelector(".cp-preview").style.background=hex;
+  const input=el.querySelector(".cp-hex");if(document.activeElement!==input)input.value=hex.toUpperCase();
+  document.querySelectorAll('[data-color-field="'+cp.field+'"]').forEach(b=>b.style.setProperty("--swatch",hex));
+  document.querySelectorAll('[data-color-hex="'+cp.field+'"]').forEach(b=>b.textContent=hex.toUpperCase());
+}
+function applyPickerColor(){setAssetDraft(cp.field,hsvToHex(cp.h,cp.s,cp.v));syncColorPicker()}
+function setPickerHex(hex){Object.assign(cp,hexToHsv(hex));applyPickerColor()}
+window.closeColorPicker=()=>{if(cp.el){cp.el.remove();cp.el=null;cp.anchor=null}};
+window.openColorPicker=(btn,event)=>{
+  event?.stopPropagation?.();
+  if(cp.el&&cp.anchor===btn){closeColorPicker();return}
+  closeColorPicker();
+  Object.assign(cp,{anchor:btn,field:btn.dataset.colorField},hexToHsv(btn.style.getPropertyValue("--swatch").trim()));
+  const el=document.createElement("div");
+  el.className="cp-pop";el.setAttribute("role","dialog");el.setAttribute("aria-label","Color picker");
+  el.innerHTML='<div class="cp-sv"><div class="cp-sv-handle"></div></div>'+
+    '<input class="cp-hue" type="range" min="0" max="360" step="1" aria-label="Hue">'+
+    '<div class="cp-row"><span class="cp-preview"></span><input class="cp-hex" maxlength="7" spellcheck="false" aria-label="Hex color">'+
+    (window.EyeDropper?'<button type="button" class="cp-eye" title="Pick a color from the screen" aria-label="Pick a color from the screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 7 3 3M5 19l1-4 9-9a2.1 2.1 0 0 1 3 3l-9 9-4 1ZM15 5l4 4"/></svg></button>':"")+'</div>'+
+    '<div class="cp-swatches">'+CP_PRESETS.map(c=>'<button type="button" class="cp-preset" data-c="'+c+'" style="--c:'+c+'" aria-label="'+c+'"></button>').join("")+'</div>';
+  document.body.appendChild(el);cp.el=el;
+  const r=btn.getBoundingClientRect(),w=el.offsetWidth,h=el.offsetHeight;
+  el.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+"px";
+  el.style.top=(r.bottom+8+h>innerHeight-8?Math.max(8,r.top-h-8):r.bottom+8)+"px";
+  const sv=el.querySelector(".cp-sv");
+  const dragSv=e=>{const b=sv.getBoundingClientRect();cp.s=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));cp.v=1-Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));applyPickerColor()};
+  sv.addEventListener("pointerdown",e=>{sv.setPointerCapture(e.pointerId);dragSv(e);sv.onpointermove=dragSv});
+  sv.addEventListener("pointerup",()=>{sv.onpointermove=null});
+  el.querySelector(".cp-hue").addEventListener("input",e=>{cp.h=Number(e.target.value);applyPickerColor()});
+  const hexInput=el.querySelector(".cp-hex");
+  hexInput.addEventListener("input",()=>{const v=hexInput.value.trim();if(/^#?[0-9a-f]{6}$/i.test(v))setPickerHex(v.startsWith("#")?v:"#"+v)});
+  hexInput.addEventListener("blur",()=>syncColorPicker());
+  el.querySelectorAll(".cp-preset").forEach(b=>b.addEventListener("click",()=>setPickerHex(b.dataset.c)));
+  el.querySelector(".cp-eye")?.addEventListener("click",()=>new EyeDropper().open().then(res=>setPickerHex(res.sRGBHex)).catch(()=>{}));
+  syncColorPicker();
+};
+if(!window.__colorPickerBound){
+  window.__colorPickerBound=true;
+  document.addEventListener("pointerdown",e=>{if(cp.el&&!cp.el.contains(e.target)&&!e.target.closest(".color-swatch"))closeColorPicker()},true);
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&cp.el){e.stopPropagation();closeColorPicker()}},true);
+  window.addEventListener("scroll",e=>{if(cp.el&&!cp.el.contains(e.target))closeColorPicker()},true);
+}
 
 function currentVote(id){return state.votes[id]||null}
 function voterEntries(m){const byName=new Map();Object.entries(m.voterResponses||{}).forEach(([name,answer])=>{const color=({must:"must",interested:"green",watch:"yellow",no:"red"})[answer]||answer;byName.set(name,[name,color,responseLabel(answer)])});(m.voters||[]).forEach(([name,color])=>{if(!byName.has(name))byName.set(name,[name,color,({green:"Interested",yellow:"I'd Watch",red:"Not Interested",must:"Must Watch"})[color]||"No response"])});const mine=currentVote(m.id);if(mine)byName.set(currentUser,[currentUser,({must:"must",interested:"green",watch:"yellow",no:"red"})[mine],responseLabel(mine)]);return [...byName.values()]}
@@ -1571,7 +1637,7 @@ function bindMovieMiddleClick(){
   },true);
 }
 
-function render(){bindMovieMiddleClick();const scrollKeep={};document.querySelectorAll("[data-scroll-key]").forEach(el=>{scrollKeep[el.dataset.scrollKey]=el.scrollTop});const openFilterIds=[...document.querySelectorAll(".filter-dropdown[open][data-filter-id]")].map(el=>el.dataset.filterId);const signedIn=!!window.WATCHLIST_AUTHENTICATED;const content=signedIn?(state.nav==="watchlist"?watchlist():state.nav==="history"?history():state.nav==="people"?people():state.nav==="settings"?settings():detail()):'<section class="empty-state signed-out-message"><h2>Sign in with Discord to start tracking your watchlist.</h2></section>';app.innerHTML=header()+`<main class="content${signedIn?"":" signed-out-content"}">${content}</main>`+addMovieModal()+attendanceModal()+assetEditor()+removeMovieModal()+suggestionNoteEditorModal()+watchNoteModal()+serverPickerModal()+activityPanel()+'<button id="scroll-to-top" class="scroll-to-top" type="button" title="Back to top" aria-label="Back to top" onclick="window.scrollTo({top:0,behavior:\'smooth\'})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 14 7-7 7 7M12 7v13" /></svg></button>';openFilterIds.forEach(id=>{const el=[...document.querySelectorAll(".filter-dropdown[data-filter-id]")].find(x=>x.dataset.filterId===id);if(el)el.open=true});document.querySelectorAll("[data-scroll-key]").forEach(el=>{if(scrollKeep[el.dataset.scrollKey]!==undefined)el.scrollTop=scrollKeep[el.dataset.scrollKey]});bindLiveInputs();bindVhsTilt();bindScrollToTop();requestAnimationFrame(syncHeaderPrism);if(!window.__watchlistPrismResize){window.__watchlistPrismResize=true;window.addEventListener("resize",()=>requestAnimationFrame(syncHeaderPrism));window.addEventListener("scroll",()=>requestAnimationFrame(syncHeaderPrism),{passive:true});}}
+function render(){window.closeColorPicker&&closeColorPicker();bindMovieMiddleClick();;const scrollKeep={};document.querySelectorAll("[data-scroll-key]").forEach(el=>{scrollKeep[el.dataset.scrollKey]=el.scrollTop});const openFilterIds=[...document.querySelectorAll(".filter-dropdown[open][data-filter-id]")].map(el=>el.dataset.filterId);const signedIn=!!window.WATCHLIST_AUTHENTICATED;const content=signedIn?(state.nav==="watchlist"?watchlist():state.nav==="history"?history():state.nav==="people"?people():state.nav==="settings"?settings():detail()):'<section class="empty-state signed-out-message"><h2>Sign in with Discord to start tracking your watchlist.</h2></section>';app.innerHTML=header()+`<main class="content${signedIn?"":" signed-out-content"}">${content}</main>`+addMovieModal()+attendanceModal()+assetEditor()+removeMovieModal()+suggestionNoteEditorModal()+watchNoteModal()+serverPickerModal()+activityPanel()+'<button id="scroll-to-top" class="scroll-to-top" type="button" title="Back to top" aria-label="Back to top" onclick="window.scrollTo({top:0,behavior:\'smooth\'})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 14 7-7 7 7M12 7v13" /></svg></button>';openFilterIds.forEach(id=>{const el=[...document.querySelectorAll(".filter-dropdown[data-filter-id]")].find(x=>x.dataset.filterId===id);if(el)el.open=true});document.querySelectorAll("[data-scroll-key]").forEach(el=>{if(scrollKeep[el.dataset.scrollKey]!==undefined)el.scrollTop=scrollKeep[el.dataset.scrollKey]});bindLiveInputs();bindVhsTilt();bindScrollToTop();requestAnimationFrame(syncHeaderPrism);if(!window.__watchlistPrismResize){window.__watchlistPrismResize=true;window.addEventListener("resize",()=>requestAnimationFrame(syncHeaderPrism));window.addEventListener("scroll",()=>requestAnimationFrame(syncHeaderPrism),{passive:true});}}
 function bindScrollToTop(){const button=document.querySelector("#scroll-to-top");if(!button)return;const update=()=>button.classList.toggle("is-visible",window.scrollY>0);update();if(!window.__watchlistScrollToTopBound){window.__watchlistScrollToTopBound=true;window.addEventListener("scroll",()=>{const el=document.querySelector("#scroll-to-top");if(el)el.classList.toggle("is-visible",window.scrollY>0)},{passive:true})}}
 let addMovieSearchTimer=null;let addMovieSearchRequest=0;
 function bindLiveInputs(){let s=document.querySelector("#search");if(s)s.addEventListener("input",e=>{state.search=e.target.value;resetMoviePages();savePersistentFilterState();updateListOnly()});let r=document.querySelector("#sizeRange");if(r)r.addEventListener("input",e=>{if(!isMobileView()){setPosterSize(e.target.value);return}const n=Math.max(1,Math.min(4,Math.round(Number(e.target.value)||1)));state.mobilePosterSize=n;try{localStorage.setItem("watchlist-mobile-poster-size",String(n))}catch(error){}document.querySelectorAll(".grid").forEach(g=>g.style.setProperty("--grid-cols-m",MOBILE_GRID_COLS[n-1]));bindVhsTilt()});let a=document.querySelector("#addMovieSearch");if(a)a.addEventListener("input",e=>{state.addMovieQuery=e.target.value;clearTimeout(addMovieSearchTimer);const query=e.target.value.trim();if(!query){state.addMovieResults=[];state.addMovieError="";document.querySelector("#addMovieResults").innerHTML=addMovieResults();return}addMovieSearchTimer=setTimeout(()=>searchAddMovies(query),300)})}
