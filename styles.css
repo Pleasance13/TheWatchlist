@@ -2010,21 +2010,40 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .vhs-inner .vhs-bottom::before{display:none}
 
 /* ===== Faked gloss on tiltable covers ===== */
+.vhs-back .vhs-gloss{z-index:5} /* below the gradient editor nodes (z 6) */
+.list-vhs .vhs-gloss,.gradient-editing .vhs-gloss{display:none}
+@media(prefers-reduced-motion:reduce){.vhs-gloss{display:none}}
+/* ===== Gloss v2: eased gradients, wider dithering grain, additive blend ===== */
+.vhs-front,.vhs-back{transform-style:flat} /* faces have no 3D children; lets mix-blend-mode work reliably */
+:root{--gloss-blend:screen}
+@supports (mix-blend-mode:plus-lighter){:root{--gloss-blend:plus-lighter}} /* try: screen | overlay | color-dodge | soft-light | hard-light */
+
 .vhs-gloss{
   position:absolute;inset:0;z-index:40;pointer-events:none;
+  mix-blend-mode:var(--gloss-blend,screen);
+  /* Cosine-squared falloffs: no slope kinks, so no Mach bands */
   --gloss-bg:
-    radial-gradient(ellipse 75% 60% at var(--gloss-x,50%) var(--gloss-y,50%),rgba(255,255,255,.5) 0%,rgba(255,255,255,.3) 25%,rgba(255,255,255,.12) 50%,rgba(255,255,255,.03) 75%,transparent 100%),
-    linear-gradient(115deg,transparent calc(var(--gloss-s,50%) - 24%),rgba(255,255,255,.12) calc(var(--gloss-s,50%) - 10%),rgba(255,255,255,.38) var(--gloss-s,50%),rgba(255,255,255,.12) calc(var(--gloss-s,50%) + 10%),transparent calc(var(--gloss-s,50%) + 24%));
+    radial-gradient(ellipse 75% 60% at var(--gloss-x,50%) var(--gloss-y,50%),
+      rgba(255,255,255,.32) 0%,rgba(255,255,255,.296) 12.5%,rgba(255,255,255,.233) 25%,rgba(255,255,255,.153) 37.5%,
+      rgba(255,255,255,.08) 50%,rgba(255,255,255,.03) 62.5%,rgba(255,255,255,.007) 75%,rgba(255,255,255,.0005) 87.5%,transparent 100%),
+    linear-gradient(115deg,
+      transparent calc(var(--gloss-s,50%) - 30%),
+      rgba(255,255,255,.005) calc(var(--gloss-s,50%) - 22.5%),
+      rgba(255,255,255,.06) calc(var(--gloss-s,50%) - 15%),
+      rgba(255,255,255,.175) calc(var(--gloss-s,50%) - 7.5%),
+      rgba(255,255,255,.24) var(--gloss-s,50%),
+      rgba(255,255,255,.175) calc(var(--gloss-s,50%) + 7.5%),
+      rgba(255,255,255,.06) calc(var(--gloss-s,50%) + 15%),
+      rgba(255,255,255,.005) calc(var(--gloss-s,50%) + 22.5%),
+      transparent calc(var(--gloss-s,50%) + 30%));
   background:var(--gloss-bg);
   opacity:calc(var(--gloss-i,0) * .9);
   transition:opacity .12s ease;
 }
-/* grain that only shows where the shine is (same gradient used as its mask) */
+/* Grain dithers the faint tails, where 8-bit banding shows. Its mask is wider than the highlight. */
 .vhs-gloss::after{
   content:"";position:absolute;inset:0;opacity:.45;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.7 0 0 0 -.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/90px 90px;
-  -webkit-mask-image:var(--gloss-bg);mask-image:var(--gloss-bg);
+  -webkit-mask-image:var(--gloss-bg),radial-gradient(ellipse 95% 80% at var(--gloss-x,50%) var(--gloss-y,50%),rgba(0,0,0,.4),transparent);
+  mask-image:var(--gloss-bg),radial-gradient(ellipse 95% 80% at var(--gloss-x,50%) var(--gloss-y,50%),rgba(0,0,0,.4),transparent);
 }
-.vhs-back .vhs-gloss{z-index:5} /* below the gradient editor nodes (z 6) */
-.list-vhs .vhs-gloss,.gradient-editing .vhs-gloss{display:none}
-@media(prefers-reduced-motion:reduce){.vhs-gloss{display:none}}
