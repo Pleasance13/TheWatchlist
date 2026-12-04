@@ -2037,7 +2037,7 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
       rgba(255,255,255,.005) calc(var(--gloss-s,50%) + 22.5%),
       transparent calc(var(--gloss-s,50%) + 30%));
   background:var(--gloss-bg);
-  opacity:calc(var(--gloss-i,0) * .9);
+  opacity:calc(var(--gloss-i,0) * .6); /* Change the last number to affect how strong the lighting can get */
   transition:opacity .12s ease;
 }
 /* Grain dithers the faint tails, where 8-bit banding shows. Its mask is wider than the highlight. */
