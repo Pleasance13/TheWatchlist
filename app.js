@@ -387,8 +387,9 @@ const SHADOW_DEFAULTS={
   back:{size:1.5,distance:1,angle:90,opacity:72,color:"#000000"}
 };
 const GRADIENT_DEFAULTS={x1:50,y1:100,color1:"#000000",opacity1:100,x2:50,y2:50,color2:"#000000",opacity2:0};
-const ASSET_FLAG_DEFAULTS={frontShadowOn:true,backShadowOn:true,backGradientOn:false,edgeBlur:false,edgeSolid:false,edgeFrontBlur:false};
+const ASSET_FLAG_DEFAULTS={frontShadowOn:true,backShadowOn:true,backGradientOn:false,edgeFrontBlur:false};
 const EDGE_FLAGS=["edgeFrontBlur","edgeBlur","edgeSolid"];
+const EDGE_MODE_BY_FLAG={edgeFrontBlur:"front",edgeBlur:"back",edgeSolid:"color"};
 const clampNum=(v,min,max,fb)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fb};
 const hexOk=v=>/^#[0-9a-f]{6}$/i.test(String(v||""));
 const cssUrl=u=>"url('"+String(u||"").replace(/'/g,"%27").replace(/"/g,"%22")+"')";
@@ -453,8 +454,10 @@ function gradientNodesMarkup(g){
   return '<div class="vhs-grad-editor"><svg class="vhs-grad-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="'+g.x1+'" y1="'+g.y1+'" x2="'+g.x2+'" y2="'+g.y2+'" vector-effect="non-scaling-stroke"/></svg>'+node("1",g.x1,g.y1,g.color1)+node("2",g.x2,g.y2,g.color2)+'</div>';
 }
 function edgeSettings(a){
+  // Covers that have never had an edge option set default to the blurred front image.
+  const explicit=EDGE_FLAGS.some(k=>a[k]!==undefined);
   return {
-    mode:a.edgeSolid===true?"color":a.edgeFrontBlur===true?"front":a.edgeBlur===true?"back":"black",
+    mode:a.edgeSolid===true?"color":(a.edgeFrontBlur===true||!explicit)?"front":a.edgeBlur===true?"back":"black",
     color:hexOk(a.edgeColor)?a.edgeColor:"#000000",
     blur:clampNum(a.edgeBlurAmount,0,100,75),
     dim:clampNum(a.edgeDim,0,100,55)
@@ -795,9 +798,14 @@ window.setAssetDraft=(field,value)=>{
 window.toggleAssetFlag=field=>{
   const m=movies.find(x=>x.id===state.assetMovieId);if(!m||!canEditCaseAssets())return;
   const a=savedCaseAssets[m.id]||{};
-  const cur=a[field]===undefined?ASSET_FLAG_DEFAULTS[field]:a[field];
-  a[field]=!cur;
-  if(a[field]===true&&EDGE_FLAGS.includes(field))EDGE_FLAGS.forEach(f=>{if(f!==field)a[f]=false}); // the three edge options are mutually exclusive
+  if(EDGE_MODE_BY_FLAG[field]){
+    // radio-style: write all three explicitly so "all off" saves as black rather than falling back to the default
+    const wasOn=edgeSettings(a).mode===EDGE_MODE_BY_FLAG[field];
+    EDGE_FLAGS.forEach(f=>{a[f]=(f===field)&&!wasOn});
+  }else{
+    const cur=a[field]===undefined?ASSET_FLAG_DEFAULTS[field]:a[field];
+    a[field]=!cur;
+  }
   savedCaseAssets[m.id]=a;assetEditorDirty=true;saveCaseAssets(false);
   const view=preserveArtworkView();render();restoreArtworkView(view);
 };
@@ -1040,10 +1048,11 @@ function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts=
   const backLogoMarkup=sideLogoUrl?`<img class="vhs-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow)}">`:fallbackTitle;
   const spineMarkup=sideLogoUrl?`<img class="vhs-spine-logo" src="${sideLogoUrl}" alt="" aria-hidden="true" style="filter:${shadowFilter(backShadow,1)}">`:`<span class="spine-label">${m.title}</span>`;
   const edgeBlurred=edge.mode==="front"||edge.mode==="back";
+  const bp=edge.blur/100,blurRadius=bp<=.75?bp*.12:.09+Math.pow((bp-.75)/.25,2)*.7; // same as before up to 75%, then ramps to near-flat
   const edgeVars=edge.mode==="color"
     ?"--edge-color:"+edge.color+";--edge-image:none"
     :edgeBlurred
-    ?"--edge-color:#000000;--edge-image:"+cssUrl(edge.mode==="front"?frontImage:backdrop)+";--edge-blur:calc(var(--box-width) * "+(edge.blur/100*.12).toFixed(4)+");--edge-flat:"+Math.pow(edge.blur/100,3).toFixed(3)+";--edge-dim:"+(edge.dim/100).toFixed(2)
+    ?"--edge-color:#000000;--edge-image:"+cssUrl(edge.mode==="front"?frontImage:backdrop)+";--edge-blur:calc(var(--box-width) * "+blurRadius.toFixed(4)+");--edge-dim:"+(edge.dim/100).toFixed(2)
     :"--edge-color:#000000;--edge-image:none";
   return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
     <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div></div>
