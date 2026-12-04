@@ -1055,8 +1055,8 @@ function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts=
     ?"--edge-color:#000000;--edge-image:"+cssUrl(edge.mode==="front"?frontImage:backdrop)+";--edge-blur:calc(var(--box-width) * "+blurRadius.toFixed(4)+");--edge-dim:"+(edge.dim/100).toFixed(2)
     :"--edge-color:#000000;--edge-image:none";
   return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
-    <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div></div>
-    <div class="vhs-back"><img class="vhs-back-art" src="${backdrop}" alt="" aria-hidden="true" style="${imageStyle(bs)}">${grad.on?`<div class="vhs-back-gradient" style="background:${gradientCss(grad)}"></div>`:""}<div class="vhs-back-scroll">${sideLogoUrl?`<div class="vhs-back-logo">${backLogoMarkup}</div>`:""}${backHtml}</div>${opts.gradientEditor?gradientNodesMarkup(grad):""}</div>
+    <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div><div class="vhs-gloss" aria-hidden="true"></div></div>
+    <div class="vhs-back"><img class="vhs-back-art" src="${backdrop}" alt="" aria-hidden="true" style="${imageStyle(bs)}">${grad.on?`<div class="vhs-back-gradient" style="background:${gradientCss(grad)}"></div>`:""}<div class="vhs-back-scroll">${sideLogoUrl?`<div class="vhs-back-logo">${backLogoMarkup}</div>`:""}$${backHtml}</div><div class="vhs-gloss" aria-hidden="true"></div>${opts.gradientEditor?gradientNodesMarkup(grad):""}</div>
     <div class="vhs-side vhs-right">${spineMarkup}</div>
     <div class="vhs-side vhs-left">${spineMarkup}</div><div class="vhs-side vhs-top"></div><div class="vhs-side vhs-bottom"></div>
   </div>`;
@@ -1680,12 +1680,25 @@ function bindVhsTilt(){
     rec.stage.style.setProperty("--tilt-x",clamp(-y*kX,-mX,mX).toFixed(2)+"deg");
     rec.stage.style.setProperty("--tilt-y",tiltY.toFixed(2)+"deg");
     rec.stage.style.setProperty("--sticker-shine",(tiltY/mY*45).toFixed(2)+"%");
+        // faked gloss: strongest when the pointer is up and to the left of the cover's center
+    const dx=x+.4,dy=y+.4,g=Math.exp(-(dx*dx+dy*dy)/.18),gi=clamp((g-.12)/.88,0,1);
+    if(gi>.004||rec.gloss>.004){ // skip the work for covers with no shine
+      const hx=clamp(50-dx*110,-40,140),hy=clamp(50-dy*110,-40,140);
+      const s=(((hx-50)/100*565*.9063+(hy-50)/100*1000*.4226)/935+.5)*100; // streak position along its 115° axis
+      const st=rec.stage.style;
+      st.setProperty("--gloss-i",gi.toFixed(3));
+      st.setProperty("--gloss-x",hx.toFixed(1)+"%");
+      st.setProperty("--gloss-y",hy.toFixed(1)+"%");
+      st.setProperty("--gloss-s",s.toFixed(1)+"%");
+    }
+    rec.gloss=gi;
   };
   const reset=rec=>{
     if(!rec.stage.isConnected)return;
     rec.stage.style.setProperty("--tilt-x","0deg");
     rec.stage.style.setProperty("--tilt-y","0deg");
     rec.stage.style.setProperty("--sticker-shine","0%");
+    rec.gloss=0;rec.stage.style.setProperty("--gloss-i","0");
   };
   let frame=0,lastX=0,lastY=0,touchRec=null;
   const onDown=e=>{
