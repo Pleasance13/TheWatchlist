@@ -2005,3 +2005,6 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .cp-swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 .cp-preset{aspect-ratio:1;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:5px;background:var(--c);cursor:pointer}
 .cp-preset:hover{border-color:#fff}
+
+.vhs-inner .vhs-bottom{background:#000}
+.vhs-inner .vhs-bottom::before{display:none}
