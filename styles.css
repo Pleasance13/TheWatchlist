@@ -2083,10 +2083,14 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .vhs-right,.vhs-left{left:calc(50% - (var(--depth) + 1px)/2)}
 .vhs-top,.vhs-bottom{top:calc(50% - (var(--depth) + 1px)/2)}
 
-/* Grid covers: faint dark fade on the bottom third = "opens details" zone (hover only). */
+/* Grid covers: bottom third = "opens details" zone (hover only). */
 .grid .vhs-front::after,
 .grid .vhs-back::after{
-  content:"";position:absolute;left:0;right:0;bottom:0;height:33.34%;z-index:45;
+  content:"Details";
+  position:absolute;left:0;right:0;bottom:0;height:33.34%;z-index:45;
+  display:flex;align-items:center;justify-content:center;
+  font-size:calc(var(--box-height) * .04);font-weight:800;letter-spacing:.14em;
+  text-transform:uppercase;color:#f1f0eb;text-shadow:0 1px 3px rgba(0,0,0,.8);
   pointer-events:none;opacity:0;transition:opacity .15s ease;
   background:linear-gradient(to top,rgba(11,12,14,.85),rgba(11,12,14,0));
 }
