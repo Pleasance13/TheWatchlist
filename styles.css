@@ -2079,6 +2079,7 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
   background:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,#050505 96%,transparent 100%);
 }
 
-/* Center the side/top/bottom panels exactly between the front and back planes */
+/* Center the side/top/bottom panels exactly between the front and back planes 
 .vhs-right,.vhs-left{left:calc(50% - (var(--depth) + 1px)/2)}
 .vhs-top,.vhs-bottom{top:calc(50% - (var(--depth) + 1px)/2)}
+*/
