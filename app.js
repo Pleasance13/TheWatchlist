@@ -1736,6 +1736,18 @@ window.toggleCase=(e,el)=>{
   el.classList.toggle("flipped");
   if(el.closest("[data-asset-preview]"))state.assetPreviewFlipped=el.classList.contains("flipped");
 };
+// Grid cards: top two-thirds flips the case, bottom third opens the details page.
+window.gridCaseClick=(e,card,movieId)=>{
+  if(e.target.closest("button,input"))return;
+  const r=e.currentTarget.getBoundingClientRect();
+  const fromTop=(e.clientY-r.top)/r.height;
+  if(fromTop>=2/3){
+    e.stopPropagation();
+    openMovie(movieId);
+    return;
+  }
+  toggleCase(e,card);
+};
 window.openAddMovie=()=>{state.addMovieOpen=true;state.addMovieQuery="";state.addMovieResults=[];state.addMovieSelection=null;state.addMovieError="";state.addMovieLoading=false;render();requestAnimationFrame(()=>document.querySelector("#addMovieSearch")?.focus())};
 window.closeAddMovie=()=>{state.addMovieOpen=false;render()};
 window.searchAddMovies=async queryArg=>{const input=document.querySelector("#addMovieSearch");const query=(queryArg??input?.value??state.addMovieQuery??"").trim();if(!query)return;state.addMovieQuery=query;state.addMovieLoading=true;state.addMovieError="";state.addMovieResults=[];state.addMovieVisibleCount=8;const request=++addMovieSearchRequest;const results=document.querySelector("#addMovieResults");if(results)results.innerHTML=addMovieResults();try{const data=await TMDB.search(query);if(request!==addMovieSearchRequest)return;state.addMovieResults=data.results||[];state.addMovieVisibleCount=8;const currentInput=document.querySelector("#addMovieSearch");if(currentInput?.value.trim()!==state.addMovieQuery.trim())return;state.addMovieLoading=false;if(results)results.innerHTML=addMovieResults();}catch(error){if(request!==addMovieSearchRequest)return;state.addMovieError=error.message||"TMDB search failed.";state.addMovieLoading=false;if(results)results.innerHTML=addMovieResults();}};
