@@ -2066,6 +2066,6 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 /* 3. Cut a half-ellipse out of the bottom-center of both side panels */
 .vhs-left,
 .vhs-right{
-  -webkit-mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 96%,#000 100%);
-  mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 96%,#000 100%);
+  -webkit-mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 0%,#000 100%);
+  mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 0%,#000 100%);
 }
