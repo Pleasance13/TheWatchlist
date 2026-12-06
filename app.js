@@ -1748,6 +1748,24 @@ window.gridCaseClick=(e,card,movieId)=>{
   }
   toggleCase(e,card);
 };
+// Hover cue for the "open details" zone (bottom third of grid covers, mouse only).
+if(!window.__gridZoneBound){
+  window.__gridZoneBound=true;
+  let activeStage=null;
+  document.addEventListener("mousemove",e=>{
+    const stage=e.target.closest?.(".grid .vhs-stage")||null;
+    let inZone=false;
+    if(stage){
+      const r=stage.getBoundingClientRect();
+      inZone=(e.clientY-r.top)/r.height>=2/3;
+    }
+    const next=inZone?stage:null;
+    if(next===activeStage)return;
+    activeStage?.classList.remove("open-zone");
+    next?.classList.add("open-zone");
+    activeStage=next;
+  },{passive:true});
+}
 window.openAddMovie=()=>{state.addMovieOpen=true;state.addMovieQuery="";state.addMovieResults=[];state.addMovieSelection=null;state.addMovieError="";state.addMovieLoading=false;render();requestAnimationFrame(()=>document.querySelector("#addMovieSearch")?.focus())};
 window.closeAddMovie=()=>{state.addMovieOpen=false;render()};
 window.searchAddMovies=async queryArg=>{const input=document.querySelector("#addMovieSearch");const query=(queryArg??input?.value??state.addMovieQuery??"").trim();if(!query)return;state.addMovieQuery=query;state.addMovieLoading=true;state.addMovieError="";state.addMovieResults=[];state.addMovieVisibleCount=8;const request=++addMovieSearchRequest;const results=document.querySelector("#addMovieResults");if(results)results.innerHTML=addMovieResults();try{const data=await TMDB.search(query);if(request!==addMovieSearchRequest)return;state.addMovieResults=data.results||[];state.addMovieVisibleCount=8;const currentInput=document.querySelector("#addMovieSearch");if(currentInput?.value.trim()!==state.addMovieQuery.trim())return;state.addMovieLoading=false;if(results)results.innerHTML=addMovieResults();}catch(error){if(request!==addMovieSearchRequest)return;state.addMovieError=error.message||"TMDB search failed.";state.addMovieLoading=false;if(results)results.innerHTML=addMovieResults();}};
