@@ -2087,13 +2087,13 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .grid .vhs-front::after,
 .grid .vhs-back::after{
   content:"Details";
-  position:absolute;left:0;right:0;bottom:0;height:33.34%;z-index:45;
-  box-sizing:border-box;padding-top:calc(var(--box-height) * .03);
+  position:absolute;left:0;right:0;bottom:0;height:40%;z-index:45;
+  box-sizing:border-box;padding-top:calc(var(--box-height) * .24);
   display:flex;align-items:center;justify-content:center;
-  font-size:calc(var(--box-height) * .04);font-weight:800;letter-spacing:.04em;
+  font-size:calc(var(--box-height) * .07);font-weight:400;letter-spacing:.04em;
   color:#f1f0eb;text-shadow:0 1px 3px rgba(0,0,0,.8);
   pointer-events:none;opacity:0;transition:opacity .15s ease;
-  background:linear-gradient(to top,rgba(11,12,14,.85),rgba(11,12,14,0));
+  background:linear-gradient(to top,rgba(11,12,14,.9),rgba(11,12,14,0));
 }
 .grid .vhs-stage.open-zone .vhs-front::after,
 .grid .vhs-stage.open-zone .vhs-back::after{opacity:1}
