@@ -1766,6 +1766,23 @@ if(!window.__gridZoneBound){
     activeStage=next;
   },{passive:true});
 }
+// Bottom third of a grid cover opens details. Capture phase, so it runs before
+// the stage's own onclick (toggleCase) and doesn't depend on caseArticle's markup.
+if(!window.__gridZoneClickBound){
+  window.__gridZoneClickBound=true;
+  document.addEventListener("click",e=>{
+    if(e.target.closest("button,input,a"))return;
+    const stage=e.target.closest?.(".grid .vhs-stage");
+    if(!stage)return;
+    const r=stage.getBoundingClientRect();
+    if((e.clientY-r.top)/r.height<2/3)return;
+    const id=stage.closest("[data-movie-id]")?.dataset.movieId;
+    if(!id)return;
+    e.stopPropagation();
+    e.preventDefault();
+    openMovie(id);
+  },true);
+}
 window.openAddMovie=()=>{state.addMovieOpen=true;state.addMovieQuery="";state.addMovieResults=[];state.addMovieSelection=null;state.addMovieError="";state.addMovieLoading=false;render();requestAnimationFrame(()=>document.querySelector("#addMovieSearch")?.focus())};
 window.closeAddMovie=()=>{state.addMovieOpen=false;render()};
 window.searchAddMovies=async queryArg=>{const input=document.querySelector("#addMovieSearch");const query=(queryArg??input?.value??state.addMovieQuery??"").trim();if(!query)return;state.addMovieQuery=query;state.addMovieLoading=true;state.addMovieError="";state.addMovieResults=[];state.addMovieVisibleCount=8;const request=++addMovieSearchRequest;const results=document.querySelector("#addMovieResults");if(results)results.innerHTML=addMovieResults();try{const data=await TMDB.search(query);if(request!==addMovieSearchRequest)return;state.addMovieResults=data.results||[];state.addMovieVisibleCount=8;const currentInput=document.querySelector("#addMovieSearch");if(currentInput?.value.trim()!==state.addMovieQuery.trim())return;state.addMovieLoading=false;if(results)results.innerHTML=addMovieResults();}catch(error){if(request!==addMovieSearchRequest)return;state.addMovieError=error.message||"TMDB search failed.";state.addMovieLoading=false;if(results)results.innerHTML=addMovieResults();}};
