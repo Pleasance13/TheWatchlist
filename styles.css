@@ -2047,3 +2047,25 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
   -webkit-mask-image:var(--gloss-bg),radial-gradient(ellipse 95% 80% at var(--gloss-x,50%) var(--gloss-y,50%),rgba(0,0,0,.4),transparent);
   mask-image:var(--gloss-bg),radial-gradient(ellipse 95% 80% at var(--gloss-x,50%) var(--gloss-y,50%),rgba(0,0,0,.4),transparent);
 }
+
+
+/* ===== VHS case: no edge lines + thumb notches on the bottom of the side panels ===== */
+
+/* 1. Remove the 1px outlines on every face */
+.vhs-front,
+.vhs-back,
+.vhs-side{border:0!important}
+.vhs-back{box-shadow:inset 0 0 22px rgba(0,0,0,.35)} /* keeps the soft inner shading, drops the 1px ring */
+
+/* 2. Notch size, relative to the case depth so it scales in list, grid, and detail views */
+.vhs-inner{
+  --notch-rx:calc(var(--depth) * .42);  /* half the notch width */
+  --notch-ry:calc(var(--depth) * .20);  /* notch height */
+}
+
+/* 3. Cut a half-ellipse out of the bottom-center of both side panels */
+.vhs-left,
+.vhs-right{
+  -webkit-mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 96%,#000 100%);
+  mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 96%,#000 100%);
+}
