@@ -2083,3 +2083,4 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .vhs-right,.vhs-left{left:calc(50% - (var(--depth) + 1px)/2)}
 .vhs-top,.vhs-bottom{top:calc(50% - (var(--depth) + 1px)/2)}
 */
+.vhs-inner{margin:0 auto}
