@@ -2080,7 +2080,7 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 }
 
 /* ===== Seam closing: sides/top/bottom tucked inward by the smallest workable amount ===== */
-.vhs-inner{--seam:.25px} /* raise in .25px steps until the line is gone */
+.vhs-inner{--seam:.5px} /* raise in .25px steps until the line is gone */
 
 /* Center the panels exactly between the front and back planes (fixes the half-pixel offset) */
 .vhs-right,.vhs-left{left:calc(50% - (var(--depth) + 1px)/2)}
