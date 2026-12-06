@@ -2016,7 +2016,7 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 /* ===== Gloss v2: eased gradients, wider dithering grain, additive blend ===== */
 .vhs-front,.vhs-back{transform-style:flat} /* faces have no 3D children; lets mix-blend-mode work reliably */
 :root{--gloss-blend:screen}
-@supports (mix-blend-mode:plus-lighter){:root{--gloss-blend:plus-lighter}} /* try: screen | overlay | color-dodge | soft-light | hard-light */
+@supports (mix-blend-mode:plus-lighter){:root{--gloss-blend:screen}} /* try: screen | overlay | color-dodge | soft-light | hard-light */
 
 .vhs-gloss{
   position:absolute;inset:0;z-index:40;pointer-events:none;
