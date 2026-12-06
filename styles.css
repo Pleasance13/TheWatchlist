@@ -2088,7 +2088,7 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
 .grid .vhs-back::after{
   content:"Details";
   position:absolute;left:0;right:0;bottom:0;height:33.34%;z-index:45;
-  box-sizing:border-box;padding-top:calc(var(--box-height) * .06);
+  box-sizing:border-box;padding-top:calc(var(--box-height) * .03);
   display:flex;align-items:center;justify-content:center;
   font-size:calc(var(--box-height) * .04);font-weight:800;letter-spacing:.04em;
   color:#f1f0eb;text-shadow:0 1px 3px rgba(0,0,0,.8);
