@@ -2063,9 +2063,18 @@ button,input{font:inherit}button{color:inherit}.topbar{height:72px;padding:0 32p
   --notch-ry:calc(var(--depth) * .20);  /* notch height */
 }
 
-/* 3. Cut a half-ellipse out of the bottom-center of both side panels */
+/* 3. Paint a black half-ellipse over the bottom-center of both side panels (the "tape" showing through) */
 .vhs-left,
 .vhs-right{
-  -webkit-mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 0%,#000 100%);
-  mask-image:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,transparent 0%,#000 100%);
+  -webkit-mask-image:none;
+  mask-image:none;
+}
+.vhs-left::after,
+.vhs-right::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:5;
+  pointer-events:none;
+  background:radial-gradient(ellipse var(--notch-rx) var(--notch-ry) at 50% 100%,#050505 96%,transparent 100%);
 }
