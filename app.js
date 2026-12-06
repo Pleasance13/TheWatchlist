@@ -783,8 +783,11 @@ function refreshPreviewCase(){
   if(!m||!stage)return;
   stage.innerHTML=caseFaces(m,backContent(m),"",true,null,{gradientEditor:gradientEditing()});
   const inner=stage.querySelector(".vhs-inner");
-  inner.style.setProperty("--box-width",stage.offsetWidth+"px");
-  inner.style.setProperty("--box-height",stage.offsetHeight+"px");
+  const w=Math.round(r.width),h=Math.round(r.height),d=Math.round(h*.175/2)*2; // even depth keeps depth/2 whole
+  inner.style.width=w+"px";inner.style.height=h+"px";
+  inner.style.setProperty("--box-width",w+"px");
+  inner.style.setProperty("--box-height",h+"px");
+  inner.style.setProperty("--depth",d+"px");
 }
 window.setAssetDraft=(field,value)=>{
   const m=movies.find(x=>x.id===state.assetMovieId);if(!m||!canEditCaseAssets())return;
