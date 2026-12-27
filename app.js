@@ -94,6 +94,9 @@ function serializeMovieIdentities(movie){
   if(Array.isArray(copy.watchedBy))copy.watchedBy=copy.watchedBy.map(name=>stableIdentityKey(name));
   // Ratings loading/error state is transient UI state and must never be persisted.
   delete copy.seen;
+  delete copy.tmdbAssets;
+  delete copy.tmdbCast;
+  delete copy.tmdbTrailer;
   delete copy.tmdbStreaming;
   delete copy.tmdbStreamingLink;
   delete copy.tmdbStreamingRegion;
@@ -168,7 +171,11 @@ function deserializeAttendance(attendance={},profiles={},votes={}){
 function currentAvatar(){return currentProfile?.avatar||""}
 function avatarFor(name){return userProfiles[userKey(name)]?.avatar||((name===currentUser)?currentAvatar():"")}
 function avatarMarkup(name,extra=""){const url=avatarFor(name);return url?'<img class="avatar '+extra+'" data-initials="'+escapeHtml(String(name||"?").slice(0,2).toUpperCase())+'" src="'+escapeHtml(url)+'" alt="" referrerpolicy="no-referrer">':'<span class="avatar '+extra+'" aria-hidden="true">'+escapeHtml(String(name||"?").slice(0,2).toUpperCase())+'</span>'}
+let loadedUserId=null;
 window.watchlistAuthIdentityChanged=function(profile){
+  if(!profile){try{localStorage.removeItem("watchlist-snapshot-v1")}catch(error){}}
+  if(profile?.id&&profile.id===loadedUserId)return;
+  loadedUserId=profile?.id||null;
   currentProfile=profile||null;
   currentUser=profile?.name||"Guest";
   window.WATCHLIST_CURRENT_USER=currentUser;
@@ -558,9 +565,25 @@ async function migrateCurrentUserIdentity(){
   serverUsers=[...new Set(serverUsers.map(canonicalName))];
   Object.keys(userProfiles).forEach(key=>{if(aliases.has(key))delete userProfiles[key]});
   userProfiles[newKey]={...(userProfiles[newKey]||{}),id:accountId,name:currentUser,avatar};
-  try{const client=window.WATCHLIST_SUPABASE_CLIENT;if(client)await client.from("watchlist_server_memberships").update({display_name:currentUser,updated_at:new Date().toISOString()}).eq("user_id",accountId)}catch(error){console.warn("Could not update renamed server membership:",error.message||error)}  state.votes=mergedVotes;
+  window.WATCHLIST_SUPABASE_CLIENT?.from("watchlist_server_memberships").update({display_name:currentUser,updated_at:new Date().toISOString()}).eq("user_id",accountId).then(({error})=>{if(error)console.warn("Could not update server membership:",error.message)});
+  state.votes=mergedVotes;
   try{localStorage.setItem("watchlist-user-profiles",JSON.stringify(userProfiles));localStorage.setItem("watchlist-votes-by-user",JSON.stringify(votesByUser));localStorage.setItem("watchlist-global-seen",JSON.stringify(globalSeenByUser))}catch(error){}
   return aliases.size>0||aliasNames.size>0;
+}
+function saveSnapshot(data){
+  try{
+    const movieList=(data.movies||[]).map(({tmdbAssets,tmdbCast,tmdbTrailer,...rest})=>rest);
+    localStorage.setItem("watchlist-snapshot-v1",JSON.stringify({user:currentProfile?.id,server:activeServer?.guild_id,data:{...data,movies:movieList},seen:globalSeenByUser}));
+  }catch(error){}
+}
+function restoreSnapshot(){
+  try{
+    const c=JSON.parse(localStorage.getItem("watchlist-snapshot-v1")||"null");
+    if(!c||c.user!==currentProfile?.id||c.server!==activeServer?.guild_id)return;
+    globalSeenByUser=c.seen||{};
+    sharedApply(c.data);
+    sharedSyncLoaded=false;
+  }catch(error){}
 }
 async function loadServerContext(){
   if(currentUser==="Guest")return;
@@ -574,7 +597,12 @@ async function loadServerContext(){
         try{localStorage.setItem("watchlist-active-server",JSON.stringify(activeServer))}catch(error){}
       }
     }
-    if(activeServer){await loadServerMembers();await loadSharedWatchlist();await loadGlobalSeen();if(await migrateCurrentUserIdentity()){await persistSharedWatchlist();await persistGlobalSeen();}}
+    if(activeServer){
+      restoreSnapshot();
+      await Promise.all([loadServerMembers(),loadGlobalSeen()]);
+      await loadSharedWatchlist();
+      if(await migrateCurrentUserIdentity()&&sharedSyncLoaded){await persistSharedWatchlist();await persistGlobalSeen();}
+    }
     render();
   }catch(error){console.warn("Could not load server context:",error.message||error);render()}
 }
@@ -675,6 +703,7 @@ function sharedApply(data){
   // Keep the group score derived from all canonical responses, not the active user's local vote.
   sharedSyncApplying=false;
   sharedSyncLoaded=true;
+  saveSnapshot(data);
   try{
     localStorage.setItem("watchlist-votes-by-user",JSON.stringify(votesByUser));
     localStorage.setItem("watchlist-user-profiles",JSON.stringify(userProfiles));
@@ -919,7 +948,7 @@ function responseLabel(k){return ({must:"Must Watch",interested:"Interested",wat
 function responseDescription(k){return ({must:"Don't watch without me, please!",interested:"I want to be included for this one.",watch:"If I'm around I'll join, but don't wait up for me.",no:"No need to include me."})[k]||""}
 function rankOf(m){const ranked=movies.filter(x=>!x.watched&&!isUpcomingMovie(x)).slice().sort((a,b)=>compareServerInterest(b,a));const n=ranked.findIndex(x=>x.id===m.id);return n>=0?n+1:"—"}
 function rankSticker(rank,extraClass=""){if(!Number.isFinite(Number(rank))||Number(rank)<1||Number(rank)>5)return "";const n=Number(rank);return `<span class="rank-sticker rank-sticker-${n} ${extraClass}" aria-label="Rank #${n}" style="--sticker-index:${n-1}"><span class="rank-sticker-number">#${n}</span>${n===1?'<span class="rank-sticker-shine" aria-hidden="true"></span>':""}</span>`}
-function header(){return `<header class="topbar"><div class="header-prism" aria-hidden="true"><img src="thewatchlist-prism.svg" alt=""></div><button class="brand" onclick="location.href=routeUrl('watchlist');return false" aria-label="Go to Watchlist"><img class="brand-logo" src="thewatchlist-logo.svg" alt="The Watchlist"></button><nav class="nav">${["watchlist","history","people","settings"].map(x=>`<button class="${state.nav===x?"active":""}" onclick="location.href=routeUrl('${x}');return false"><span>${x[0].toUpperCase()+x.slice(1)}</span></button>`).join("")}</nav><div class="header-right">${activityButton()}${window.watchlistAuthControlMarkup?window.watchlistAuthControlMarkup():""}</div></header>`}function genreList(){return [...new Set(movies.flatMap(m=>(m.genre||"").split(/\s*[·,/&]\s*/).map(x=>x.trim()).filter(Boolean)))].sort()}
+function header(){return `<header class="topbar"><div class="header-prism" aria-hidden="true"><img src="thewatchlist-prism.svg" alt=""></div><button class="brand" onclick="setNav('watchlist');return false" aria-label="Go to Watchlist"><img class="brand-logo" src="thewatchlist-logo.svg" alt="The Watchlist"></button><nav class="nav">${["watchlist","history","people","settings"].map(x=>`<button class="${state.nav===x?"active":""}" onclick="setNav('${x}');return false"><span>${x[0].toUpperCase()+x.slice(1)}</span></button>`).join("")}</nav><div class="header-right">${activityButton()}${window.watchlistAuthControlMarkup?window.watchlistAuthControlMarkup():""}</div></header>`}function genreList(){return [...new Set(movies.flatMap(m=>(m.genre||"").split(/\s*[·,/&]\s*/).map(x=>x.trim()).filter(Boolean)))].sort()}
 function filterActive(key){const v=state[key];return Array.isArray(v)?v.length>0:Boolean(v)}
 function filterChip(label,key){return filterActive(key)?`<button class="filter-clear" title="Clear ${label}" aria-label="Clear ${label}" onclick="clearOneFilter('${key}')">×</button>`:""}
 function userOptions(users,selected,placeholder){return `<option value="">${placeholder}</option>${users.map(p=>`<option value="${p}" ${selected===p?"selected":""}>${p===currentUser?p+" (you)":p}</option>`).join("")}`}
@@ -1030,16 +1059,17 @@ function listView(items,historyMode=false,showRank=true){const globalRanks=new M
 
 function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts={}){
   const assets=caseAssets(m);
-  const frontSize=imageSize||(state.view==="grid"&&state.posterSize>=3?"w500":"w342");
+  const isList=extraClass==="list-vhs-inner";
+  const frontSize=isList?"w154":(imageSize||(state.view==="grid"&&state.posterSize>=3?"w500":"w342"));
   const poster=m.posterPath&&window.TMDB?TMDB.image(m.posterPath,frontSize):fallback(m.title,m.year);
   const defaultPoster=m.textlessPosterPath&&window.TMDB?TMDB.image(m.textlessPosterPath,frontSize):poster;
   const frontPath=assets.frontImagePath||m.textlessPosterPath||m.posterPath||null;
   const frontImage=frontPath&&window.TMDB?TMDB.image(frontPath,frontSize):defaultPoster;
   const backPath=assets.backStillPath||m.backdropPath||m.posterPath||null;
-  const backdrop=backPath&&window.TMDB?TMDB.image(backPath,"w780"):poster;
+  const backdrop=backPath&&window.TMDB?TMDB.image(backPath,isList?"w300":"w780"):poster;
   const frontLogoPath=movieLogoPath(m,assets.frontLogoPath);
   const sidePath=assets.backLogoPath||frontLogoPath;
-  const tmdbLogo=p=>p&&window.TMDB?TMDB.image(p,"w300"):"";
+  const tmdbLogo=p=>p&&window.TMDB?TMDB.image(p,isList?"w92":"w300"):"";
   const frontLogoUrl=tmdbLogo(frontLogoPath),sideLogoUrl=tmdbLogo(sidePath);
   const fl=frontLogoSettings(assets),fs=imageSettings(assets,"frontImage"),bs=imageSettings(assets,"backStill");
   const backShadow=shadowSettings(assets,"back"),grad=gradientSettings(assets),edge=edgeSettings(assets);
@@ -1054,6 +1084,10 @@ function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts=
     :edgeBlurred
     ?"--edge-color:#000000;--edge-image:"+cssUrl(edge.mode==="front"?frontImage:backdrop)+";--edge-blur:calc(var(--box-width) * "+blurRadius.toFixed(4)+");--edge-dim:"+(edge.dim/100).toFixed(2)
     :"--edge-color:#000000;--edge-image:none";
+  if(isList)return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
+    <div class="vhs-front"><img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}">${frontLogoMarkup}</div></div>
+    <div class="vhs-side vhs-right">${spineMarkup}</div>
+  </div>`;
   return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
     <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div><div class="vhs-gloss" aria-hidden="true"></div></div>
     <div class="vhs-back"><img class="vhs-back-art" src="${backdrop}" alt="" aria-hidden="true" style="${imageStyle(bs)}">${grad.on?`<div class="vhs-back-gradient" style="background:${gradientCss(grad)}"></div>`:""}<div class="vhs-back-scroll">${sideLogoUrl?`<div class="vhs-back-logo">${backLogoMarkup}</div>`:""}${backHtml}</div><div class="vhs-gloss" aria-hidden="true"></div>${opts.gradientEditor?gradientNodesMarkup(grad):""}</div>
@@ -1923,7 +1957,7 @@ window.toggleAssetLogo=(button)=>{
 
 window.setNav=x=>{if(!["watchlist","history","people","settings"].includes(x))return;savePersistentFilterState(state.nav);state.watchlistPage=1;state.historyPage=1;state.nav=x;state.detail=null;loadPersistentFilterState();state.showFilters=hasAppliedFilters(x);const target=routeUrl(x,null);if(window.location.pathname+window.location.search!==target)window.history.pushState(null,document.title,target);render();};window.setView=x=>{state.view=x==="grid"?"grid":"list";try{localStorage.setItem("watchlist-view",state.view)}catch(error){}render()};window.toggleFilters=()=>{state.showFilters=!state.showFilters;render()};window.setFilter=x=>{resetMoviePages();state.filter=x;render()};window.setPosterSize=x=>{state.posterSize=Math.max(1,Math.min(4,Math.round(Number(x)||1)));saveUserSettings();render()};window.toggleSetting=k=>{state[k]=!state[k];if(displaySettingKeys.includes(k)){try{const saved={};displaySettingKeys.forEach(key=>saved[key]=Boolean(state[key]));localStorage.setItem("watchlist-display-settings",JSON.stringify(saved))}catch(error){}saveUserSettings()}render();if(k==="showRatings"&&state[k]&&state.nav==="detail"){const movie=movies.find(x=>x.id===state.detail);if(movie)loadExternalRatings(movie)}};window.toggleDetailSection=k=>{state.detailSections[k]=!state.detailSections[k];render()};async function loadExternalRatings(movie){if(!state.showRatings||movie.ratingsLoaded||movie.ratingsLoading||movie.ratingsError)return;movie.ratingsLoading=true;movie.ratingsError=false;try{if(!movie.imdbId&&movie.tmdbId){const details=await TMDB.details(movie.tmdbId);TMDB.apply(movie,details)}if(!movie.imdbId)throw new Error("No IMDb ID");const endpoint=window.WATCHLIST_OMDB_ENDPOINT||(location.hostname.endsWith("github.io")?"https://the-watchlist-two.vercel.app/api/omdb":"/api/omdb");const url=new URL(endpoint,window.location.origin);url.searchParams.set("imdbID",movie.imdbId);const response=await fetch(url);const data=await response.json().catch(()=>({}));if(!response.ok||data.error)throw new Error("Ratings unavailable");movie.imdbRating=data.imdbRating&&data.imdbRating!=="N/A"?data.imdbRating:null;movie.rottenTomatoesRating=data.rottenTomatoesRating&&data.rottenTomatoesRating!=="N/A"?data.rottenTomatoesRating:null;movie.ratingsLoaded=true;movie.ratingsLoading=false;
 persistSharedPatch({movies:[{id:movie.id,imdbRating:movie.imdbRating,rottenTomatoesRating:movie.rottenTomatoesRating}]});}catch(error){movie.ratingsError=true;}finally{movie.ratingsLoading=false;if(state.nav==="detail"&&state.detail===movie.id)render()}}
-window.openMovie=id=>{const movie=movies.find(x=>String(x.id)===String(id));if(!movie)return;window.location.href=routeUrl("detail",movie.id);if(movie.tmdbId&&!movie.tmdbDetailsLoading){movie.tmdbDetailsLoading=true;TMDB.details(movie.tmdbId).then(data=>{TMDB.apply(movie,data);movie.tmdbDetailsLoaded=true;if(state.showRatings)loadExternalRatings(movie);}).catch(error=>console.warn("TMDB details unavailable for "+movie.title,error.message)).finally(()=>{movie.tmdbDetailsLoading=false;if(state.nav==="detail"&&state.detail===movie.id)render()})}else if(state.showRatings)loadExternalRatings(movie)};window.togglePerson=p=>{
+window.openMovie=id=>{const movie=movies.find(x=>String(x.id)===String(id));if(!movie)return;navigateRoute("detail",movie.id);window.scrollTo(0,0)};window.togglePerson=p=>{
 const card=document.querySelector('[data-person="'+p+'"]');if(!card)return;const old=card.querySelector(".person-details");if(old){old.remove();return}
 // "Interested in watching" only covers movies still on the watchlist; once a
 // movie is marked watched it moves to History and drops off this list.
