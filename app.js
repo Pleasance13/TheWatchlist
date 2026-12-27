@@ -94,6 +94,9 @@ function serializeMovieIdentities(movie){
   if(Array.isArray(copy.watchedBy))copy.watchedBy=copy.watchedBy.map(name=>stableIdentityKey(name));
   // Ratings loading/error state is transient UI state and must never be persisted.
   delete copy.seen;
+  delete copy.tmdbAssets;
+  delete copy.tmdbCast;
+  delete copy.tmdbTrailer;
   delete copy.tmdbStreaming;
   delete copy.tmdbStreamingLink;
   delete copy.tmdbStreamingRegion;
