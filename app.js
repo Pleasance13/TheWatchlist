@@ -1030,16 +1030,17 @@ function listView(items,historyMode=false,showRank=true){const globalRanks=new M
 
 function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts={}){
   const assets=caseAssets(m);
-  const frontSize=imageSize||(state.view==="grid"&&state.posterSize>=3?"w500":"w342");
+  const isList=extraClass==="list-vhs-inner";
+  const frontSize=isList?"w154":(imageSize||(state.view==="grid"&&state.posterSize>=3?"w500":"w342"));
   const poster=m.posterPath&&window.TMDB?TMDB.image(m.posterPath,frontSize):fallback(m.title,m.year);
   const defaultPoster=m.textlessPosterPath&&window.TMDB?TMDB.image(m.textlessPosterPath,frontSize):poster;
   const frontPath=assets.frontImagePath||m.textlessPosterPath||m.posterPath||null;
   const frontImage=frontPath&&window.TMDB?TMDB.image(frontPath,frontSize):defaultPoster;
   const backPath=assets.backStillPath||m.backdropPath||m.posterPath||null;
-  const backdrop=backPath&&window.TMDB?TMDB.image(backPath,"w780"):poster;
+  const backdrop=backPath&&window.TMDB?TMDB.image(backPath,isList?"w300":"w780"):poster;
   const frontLogoPath=movieLogoPath(m,assets.frontLogoPath);
   const sidePath=assets.backLogoPath||frontLogoPath;
-  const tmdbLogo=p=>p&&window.TMDB?TMDB.image(p,"w300"):"";
+  const tmdbLogo=p=>p&&window.TMDB?TMDB.image(p,isList?"w92":"w300"):"";
   const frontLogoUrl=tmdbLogo(frontLogoPath),sideLogoUrl=tmdbLogo(sidePath);
   const fl=frontLogoSettings(assets),fs=imageSettings(assets,"frontImage"),bs=imageSettings(assets,"backStill");
   const backShadow=shadowSettings(assets,"back"),grad=gradientSettings(assets),edge=edgeSettings(assets);
@@ -1054,6 +1055,11 @@ function caseFaces(m, backHtml, extraClass="",showRank=true,imageSize=null,opts=
     :edgeBlurred
     ?"--edge-color:#000000;--edge-image:"+cssUrl(edge.mode==="front"?frontImage:backdrop)+";--edge-blur:calc(var(--box-width) * "+blurRadius.toFixed(4)+");--edge-dim:"+(edge.dim/100).toFixed(2)
     :"--edge-color:#000000;--edge-image:none";
+  // List view only shows the front and one side, so skip the hidden faces.
+  if(isList)return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
+    <div class="vhs-front"><img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div></div>
+    <div class="vhs-side vhs-right">${spineMarkup}</div>
+  </div>`;
   return `<div class="vhs-inner ${extraClass}" style="${edgeVars}">
     <div class="vhs-front">${m.watched||!showRank?"":rankSticker(rankOf(m))}<img src="${frontImage}" alt="${m.title}" style="${imageStyle(fs)}"><div class="vhs-front-logo${fl.visible?"":" asset-logo-hidden"}" style="--front-logo-scale:${fl.scale}%;--front-logo-bottom:${fl.bottom}%;--front-logo-maxh:${fl.maxH}" aria-hidden="true">${frontLogoMarkup}</div><div class="vhs-gloss" aria-hidden="true"></div></div>
     <div class="vhs-back"><img class="vhs-back-art" src="${backdrop}" alt="" aria-hidden="true" style="${imageStyle(bs)}">${grad.on?`<div class="vhs-back-gradient" style="background:${gradientCss(grad)}"></div>`:""}<div class="vhs-back-scroll">${sideLogoUrl?`<div class="vhs-back-logo">${backLogoMarkup}</div>`:""}${backHtml}</div><div class="vhs-gloss" aria-hidden="true"></div>${opts.gradientEditor?gradientNodesMarkup(grad):""}</div>
